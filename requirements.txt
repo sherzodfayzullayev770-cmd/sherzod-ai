@@ -1,2 +1,6 @@
+
 streamlit
-openai
+Pillow
+pytesseract
+streamlit-mic-recorder
+
