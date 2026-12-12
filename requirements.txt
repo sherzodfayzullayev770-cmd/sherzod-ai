@@ -1,6 +1,4 @@
 
 streamlit
-Pillow
-pytesseract
-streamlit-mic-recorder
+
 
