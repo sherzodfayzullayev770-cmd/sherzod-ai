@@ -1,6 +1,6 @@
 # ⚡ SWER-AI
 
-**SWER-AI** — Streamlit asosida yaratilgan, o'zbek tilidagi zamonaviy AI chat ilovasi. U oddiy odam bilan suhbatlashgandek tabiiy gaplashadi: savollarga javob beradi, maslahat beradi, hazil qiladi va oldingi xabarlarni eslab qoladi. Foydalanuvchi ismi — **Sherzod**.
+**SWER-AI** — Streamlit asosida yaratilgan, o'zbek tilidagi zamonaviy AI chat ilovasi. U oddiy odam bilan suhbatlashgandek tabiiy gaplashadi: savollarga javob beradi, maslahat beradi, hazil qiladi va oldingi xabarlarni eslab qoladi. Foydalanuvchini ilova avval ismini so'raydi ("Sizni nima deb chaqiray?") va keyin suhbat davomida o'sha ism bilan chaqiradi. Faqat foydalanuvchi o'zi "Sherzod" desa, Sherzod deb chaqiradi.
 
 ## ✨ Imkoniyatlar
 

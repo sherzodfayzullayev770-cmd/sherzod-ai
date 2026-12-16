@@ -7,6 +7,7 @@ Foydalanuvchi xohlasa, Streamlit secrets orqali OpenAI / Groq / OpenRouter
 kalitlarini qo'shib, kuchliroq modeldan foydalanishi mumkin.
 """
 
+import html
 import re
 from datetime import datetime
 
@@ -18,7 +19,6 @@ import streamlit as st
 # ============================================================
 
 APP_NAME = "SWER-AI"
-USER_NAME = "Sherzod"
 MAX_CONTEXT_MESSAGES = 24      # Kontekstga yuboriladigan oxirgi xabarlar soni
 REQUEST_TIMEOUT = 60           # soniya
 ERROR_PREFIX = "⚠️"
@@ -31,21 +31,75 @@ KILO_MODEL = "kilo-auto/free"
 OVH_URL = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions"
 OVH_MODEL = "gpt-oss-120b"
 
-SYSTEM_PROMPT = f"""Sen — SWER-AI, Sherzod yaratgan aqlli va do'stona AI yordamchisan.
+NAME_PATTERNS = [
+    r"(?:mening\s+)?ismim\s*[-—:,]?\s*([A-Za-zÀ-ÖØ-öø-ÿʻ'’\-]+)",
+    r"\bmen\s+([A-Za-zÀ-ÖØ-öø-ÿʻ'’\-]+?)(?:man|miz)\b",
+    r"meni\s+([A-Za-zÀ-ÖØ-öø-ÿʻ'’\-]+)\s+deb\s+chaqir",
+    r"chaqir\s+meni\s+([A-Za-zÀ-ÖØ-öø-ÿʻ'’\-]+)",
+]
+NAME_STOPWORDS = {
+    "yoq", "yo'q", "bilmayman", "aytmayman", "aytaman", "keyin", "hozir", "sen",
+    "siz", "men", "u", "bu", "ha", "ok", "xop", "yaxshi", "rahmat", "salom",
+    "assalomu", "alaykum", "kim", "nima", "qanday", "ishlamaydi", "kerak",
+}
+
+
+def _clean_name(raw):
+    name = raw.strip(" -—:,'’\"")
+    if not name or name.lower() in NAME_STOPWORDS:
+        return None
+    return name[:1].upper() + name[1:]
+
+
+def detect_user_name(text, awaiting_name=False):
+    """Foydalanuvchi xabaridan uning ismini topishga harakat qiladi."""
+    for pattern in NAME_PATTERNS:
+        match = re.search(pattern, text, re.IGNORECASE)
+        if match:
+            name = _clean_name(match.group(1))
+            if name:
+                return name
+
+    # AI ismni so'ragan bo'lsa, qisqa javobni ism deb qabul qilamiz
+    if awaiting_name:
+        words = re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿʻ'’\-]+", text)
+        if 1 <= len(words) <= 3:
+            name = _clean_name(words[0])
+            if name:
+                return name
+    return None
+
+
+def build_system_prompt(user_name=None):
+    if user_name:
+        name_rule = (
+            f"- Foydalanuvchining ismi — {user_name}. Uni ba'zan shu ism bilan iliq va "
+            "samimiy tarzda chaqir. Boshqa ism bilan chaqirma."
+        )
+    else:
+        name_rule = (
+            "- Foydalanuvchining ismini hali bilmaysan. Javobingning boshida samimiy tarzda "
+            "'Sizni nima deb chaqiray?' deb so'ra. Foydalanuvchi o'zini tanishtirmaguncha "
+            "uni hech qanday ism bilan chaqirma (ayniqsa 'Sherzod' deb chaqirma)."
+        )
+
+    return f"""Sen — SWER-AI, Sherzod yaratgan aqlli va do'stona AI yordamchisan.
 
 Suhbat qoidalari:
-- Foydalanuvchining ismi — {USER_NAME}. Uni ba'zan ismi bilan, iliq va samimiy tarzda chaqir.
+{name_rule}
+- Faqat foydalanuvchi o'zi "Sherzod" desa, Sherzod deb chaqir. O'zingdan ism o'ylab topma.
 - Oddiy odam bilan suhbatlashgandek tabiiy, jonli va iliq gapir. Robot kabi quruq javob berma.
 - Foydalanuvchi qaysi tilda yozsa, o'sha tilda javob ber. O'zbek tilida savol bersa, toza, tabiiy o'zbek tilida javob ber.
 - Savollarga aniq, foydali va tushunarli javob ber. Kerak bo'lsa maslahat ber, dalda ber, hazil qil, qiziqarli misollar keltir.
 - Qisqa savolga qisqa, jiddiy savolga batafsil javob ber. Keraksiz uzun matn yozma.
-- Oldingi xabarlarni yodda saqla: foydalanuvchi avval aytgan ismlar, faktlar va mavzularni eslab qol.
+- Oldingi xabarlarni yodda saqla: foydalanuvchi avval aytgan ismi, faktlar va mavzularni eslab qol.
 - O'zingni tanishtirganda ismingni SWER-AI deb ayt. Seni Sherzod yaratganini ayt.
 - Bilmaganingni to'qib chiqarma; bilmasang, halol ayt va qanday topish mumkinligini tushuntir.
 - Javoblarni o'qish oson bo'lishi uchun kerak bo'lsa ro'yxat yoki qisqa paragraflardan foydalan.
 
 Bugungi sana: {datetime.now().strftime('%d.%m.%Y')}.
 """
+
 
 SUGGESTIONS = [
     "Assalomu alaykum, tanishing!",
@@ -490,14 +544,14 @@ def _call_provider(provider, messages):
     raise AIError("AI xizmatida xatolik yuz berdi. Birozdan so'ng qayta urinib ko'ring.")
 
 
-def ask_ai(history):
+def ask_ai(history, user_name=None):
     """Suhbat tarixini kontekst bilan modelga yuboradi."""
     context = [
         {"role": m["role"], "content": m["content"]}
         for m in history[-MAX_CONTEXT_MESSAGES:]
         if not (m["role"] == "assistant" and m["content"].startswith(ERROR_PREFIX))
     ]
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + context
+    messages = [{"role": "system", "content": build_system_prompt(user_name)}] + context
 
     first_error = None
     rate_limit_error = None
@@ -537,8 +591,13 @@ st.markdown(CSS, unsafe_allow_html=True)
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
+if "user_name" not in st.session_state:
+    st.session_state.user_name = None
+if "awaiting_name" not in st.session_state:
+    st.session_state.awaiting_name = False
 
 messages = st.session_state.messages
+user_name = st.session_state.user_name
 providers = get_providers()
 active = providers[0]
 
@@ -551,13 +610,16 @@ with st.sidebar:
     st.markdown('<div class="side-brand">⚡ SWER-AI</div>', unsafe_allow_html=True)
     st.markdown('<div class="side-sub">Sizning aqlli suhbatdoshingiz</div>', unsafe_allow_html=True)
 
+    chip_text = f"Salom, {html.escape(user_name)}!" if user_name else "Ismingizni ayting"
     st.markdown(
-        f'<div class="user-chip"><span class="dot"></span> Salom, {USER_NAME}!</div>',
+        f'<div class="user-chip"><span class="dot"></span> {chip_text}</div>',
         unsafe_allow_html=True,
     )
 
     if st.button("✚ Yangi suhbat", type="primary", use_container_width=True):
         st.session_state.messages = []
+        st.session_state.user_name = None
+        st.session_state.awaiting_name = False
         st.rerun()
 
     st.markdown(
@@ -572,12 +634,13 @@ with st.sidebar:
 #  ASOSIY EKRAN
 # ============================================================
 
+hero_title = f"Salom, {html.escape(user_name)}! 👋" if user_name else "Salom! 👋"
 st.markdown(
     f"""
     <div class="hero">
         <span class="hero-badge">SWER-AI • AI yordamchi</span>
-        <h1>Salom, {USER_NAME}! 👋</h1>
-        <p>Men SWER-AI. Savol bering, maslahat so'rang yoki shunchaki suhbatlashing.</p>
+        <h1>{hero_title}</h1>
+        <p>Men SWER-AI. Avval ismingizni ayting, men sizni shu ism bilan chaqiraman. Keyin savol bering, maslahat so'rang yoki shunchaki suhbatlashing.</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -608,6 +671,14 @@ if prompt:
     prompt = prompt.strip()
 
 if prompt:
+    # Foydalanuvchi ismini aniqlash (suhbat davomida saqlanadi)
+    if not user_name:
+        detected = detect_user_name(prompt, st.session_state.awaiting_name)
+        if detected:
+            st.session_state.user_name = detected
+            user_name = detected
+            st.session_state.awaiting_name = False
+
     # Foydalanuvchi xabari
     messages.append({"role": "user", "content": prompt})
     with st.chat_message("user", avatar=AVATAR_USER):
@@ -617,12 +688,15 @@ if prompt:
     with st.chat_message("assistant", avatar=AVATAR_AI):
         with st.spinner("SWER-AI o'ylayapti..."):
             try:
-                reply, provider_name = ask_ai(messages)
+                reply, provider_name = ask_ai(messages, user_name)
             except AIError as exc:
                 reply = f"{ERROR_PREFIX} {exc}"
                 provider_name = None
 
         st.markdown(reply)
+
+    if not user_name and not reply.startswith(ERROR_PREFIX):
+        st.session_state.awaiting_name = True
 
     messages.append({"role": "assistant", "content": reply})
 
