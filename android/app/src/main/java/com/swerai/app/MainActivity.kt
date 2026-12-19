@@ -1,0 +1,631 @@
+package com.swerai.app
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import java.util.Locale
+import java.util.concurrent.Executors
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var chatList: RecyclerView
+    private lateinit var emptyView: View
+    private lateinit var keyWarning: View
+    private lateinit var openSettingsButton: TextView
+    private lateinit var statusText: TextView
+    private lateinit var inputEdit: EditText
+    private lateinit var micButton: ImageButton
+    private lateinit var sendButton: ImageButton
+    private lateinit var ttsToggle: ImageButton
+    private lateinit var newChatButton: ImageButton
+    private lateinit var settingsButton: ImageButton
+
+    private val uiMessages = mutableListOf<ChatMessage>()
+    private lateinit var adapter: ChatAdapter
+
+    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var activeRequestId = 0
+    private var isLoading = false
+    private var isListening = false
+    private var isResumed = false
+
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var isTtsReady = false
+    private var pendingSpeech: String? = null
+
+    private val recognitionListener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+
+        override fun onEndOfSpeech() {
+            if (isListening) {
+                showStatus(
+                    "🎤 Yozib bo'ldim, tahlil qilyapman...",
+                    ContextCompat.getColor(this@MainActivity, R.color.muted)
+                )
+            }
+        }
+
+        override fun onError(error: Int) {
+            if (!isListening) return
+            stopListeningUi()
+            val message = when (error) {
+                SpeechRecognizer.ERROR_AUDIO ->
+                    "Ovoz yozib bo'lmadi. Mikrofonni tekshirib, qayta urinib ko'ring."
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                    "Mikrofon uchun ruxsat kerak. Ruxsat bering yoki matn yozib yuboring."
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                    "Nutqni aniqlash uchun internet kerak. Internetni tekshirib, qayta urinib ko'ring."
+                SpeechRecognizer.ERROR_NO_MATCH ->
+                    "Gap eshitilmadi. Iltimos, aniqroq va balandroq gapirib, qayta urinib ko'ring."
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+                    "Nutq xizmati band. Birozdan so'ng qayta urinib ko'ring."
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                    "Ovoz eshitilmadi. Mikrofon tugmasini bosib, gapiring."
+                SpeechRecognizer.ERROR_SERVER ->
+                    "Nutq xizmatida xatolik yuz berdi. Qayta urinib ko'ring."
+                // SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED (API 33)
+                12 ->
+                    "O'zbek tili uchun nutqni aniqlash mavjud emas. Telefon sozlamalarida boshqa tilni tanlang yoki matn yozib yuboring."
+                // SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE (API 33)
+                13 ->
+                    "Nutqni aniqlash tili qurilmada mavjud emas. Matn yozib yuboring yoki telefon tilini o'zgartiring."
+                SpeechRecognizer.ERROR_CLIENT ->
+                    "Nutqni aniqlash to'xtatildi. Qayta urinib ko'ring."
+                else ->
+                    "Nutqni aniqlab bo'lmadi. Qayta urinib ko'ring yoki matn yozib yuboring."
+            }
+            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) {}
+
+        override fun onResults(results: Bundle?) {
+            val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            val text = matches?.firstOrNull()?.trim().orEmpty()
+            stopListeningUi()
+            if (text.isEmpty()) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Gap eshitilmadi. Qayta urinib ko'ring.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                return
+            }
+            inputEdit.setText(text)
+            sendMessage(text)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        bindViews()
+        setupBrand()
+        setupChatList()
+        setupInput()
+        setupTts()
+        setupButtons()
+        refreshTtsIcon()
+        refreshKeyUi()
+
+        // First launch (or any launch without a key): explain setup first.
+        if (savedInstanceState == null && Prefs.getApiKey(this).isEmpty()) {
+            openSettings()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isResumed = true
+        refreshKeyUi()
+        val pending = pendingSpeech
+        if (pending != null) {
+            pendingSpeech = null
+            if (Prefs.isTtsEnabled(this)) {
+                if (isTtsReady) speakNow(pending) else pendingSpeech = pending
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isResumed = false
+        if (isListening) {
+            try {
+                speechRecognizer?.cancel()
+            } catch (_: Exception) {
+                // Ignore speech recognizer shutdown errors.
+            }
+            stopListeningUi()
+        }
+        tts?.stop()
+    }
+
+    override fun onDestroy() {
+        activeRequestId++
+        executor.shutdownNow()
+        mainHandler.removeCallbacksAndMessages(null)
+        pendingSpeech = null
+        try {
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
+            // Ignore.
+        }
+        speechRecognizer = null
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Exception) {
+            // Ignore.
+        }
+        tts = null
+        super.onDestroy()
+    }
+
+    private fun bindViews() {
+        chatList = findViewById(R.id.chatList)
+        emptyView = findViewById(R.id.emptyView)
+        keyWarning = findViewById(R.id.keyWarning)
+        openSettingsButton = findViewById(R.id.openSettingsButton)
+        statusText = findViewById(R.id.statusText)
+        inputEdit = findViewById(R.id.inputEdit)
+        micButton = findViewById(R.id.micButton)
+        sendButton = findViewById(R.id.sendButton)
+        ttsToggle = findViewById(R.id.ttsToggle)
+        newChatButton = findViewById(R.id.newChatButton)
+        settingsButton = findViewById(R.id.settingsButton)
+    }
+
+    private fun setupBrand() {
+        val brand = findViewById<TextView>(R.id.brandText)
+        brand.addOnLayoutChangeListener { view, left, _, right, _, _, _, _, _ ->
+            val width = (right - left).toFloat()
+            if (width > 0f) {
+                (view as TextView).paint.shader = LinearGradient(
+                    0f,
+                    0f,
+                    width,
+                    0f,
+                    intArrayOf(0xFFFFFFFF.toInt(), 0xFFA5B4FC.toInt(), 0xFF22D3EE.toInt()),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                view.invalidate()
+            }
+        }
+    }
+
+    private fun setupChatList() {
+        uiMessages.addAll(ChatStore.messages)
+        adapter = ChatAdapter(uiMessages)
+        val layoutManager = LinearLayoutManager(this)
+        layoutManager.stackFromEnd = true
+        chatList.layoutManager = layoutManager
+        chatList.adapter = adapter
+        updateEmptyState()
+        if (uiMessages.isNotEmpty()) {
+            chatList.post { chatList.scrollToPosition(uiMessages.size - 1) }
+        }
+    }
+
+    private fun setupInput() {
+        sendButton.setOnClickListener { sendMessage(inputEdit.text.toString()) }
+        micButton.setOnClickListener { onMicClick() }
+        inputEdit.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEND ||
+                actionId == EditorInfo.IME_ACTION_DONE ||
+                actionId == EditorInfo.IME_ACTION_GO
+            ) {
+                sendMessage(inputEdit.text.toString())
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun setupButtons() {
+        ttsToggle.setOnClickListener { toggleTts() }
+        newChatButton.setOnClickListener { startNewChat() }
+        settingsButton.setOnClickListener { openSettings() }
+        openSettingsButton.setOnClickListener { openSettings() }
+        keyWarning.setOnClickListener { openSettings() }
+    }
+
+    private fun setupTts() {
+        tts = TextToSpeech(this) { status ->
+            val engine = tts
+            if (status == TextToSpeech.SUCCESS && engine != null) {
+                val uzUz = Locale.forLanguageTag("uz-UZ")
+                val uz = Locale.forLanguageTag("uz")
+                when {
+                    engine.isLanguageAvailable(uzUz) >= TextToSpeech.LANG_AVAILABLE ->
+                        engine.language = uzUz
+                    engine.isLanguageAvailable(uz) >= TextToSpeech.LANG_AVAILABLE ->
+                        engine.language = uz
+                    else ->
+                        engine.language = Locale.getDefault()
+                }
+                engine.setSpeechRate(1.0f)
+                engine.setPitch(1.0f)
+                isTtsReady = true
+                val pending = pendingSpeech
+                pendingSpeech = null
+                if (pending != null && Prefs.isTtsEnabled(this@MainActivity) && isResumed) {
+                    speakNow(pending)
+                } else if (pending != null) {
+                    pendingSpeech = pending
+                }
+            } else {
+                isTtsReady = false
+            }
+        }
+    }
+
+    private fun speak(text: String) {
+        if (!Prefs.isTtsEnabled(this)) return
+        val clean = cleanForSpeech(text)
+        if (clean.isBlank()) return
+        if (!isResumed || !isTtsReady) {
+            pendingSpeech = clean
+            return
+        }
+        speakNow(clean)
+    }
+
+    private fun speakNow(text: String) {
+        val engine = tts ?: return
+        try {
+            val result = engine.speak(
+                text,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "swer-ai-" + System.currentTimeMillis()
+            )
+            if (result == TextToSpeech.ERROR) {
+                // The Uzbek voice may be missing even if the locale is listed.
+                // Fall back to the device's current language.
+                engine.language = Locale.getDefault()
+                engine.speak(
+                    text,
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    "swer-ai-fallback-" + System.currentTimeMillis()
+                )
+            }
+        } catch (_: Exception) {
+            // TTS is optional; never crash the chat because of speech output.
+        }
+    }
+
+    private fun cleanForSpeech(text: String): String {
+        var cleaned = text
+        cleaned = cleaned.replace(Regex("```[\\s\\S]*?```"), " ")
+        cleaned = cleaned.replace(Regex("\\[([^\\]]+)]\\([^)]+\\)")) { match ->
+            match.groupValues[1]
+        }
+        cleaned = cleaned.replace(Regex("[*_#`>~|]"), " ")
+        cleaned = cleaned.replace(Regex("\\s+"), " ").trim()
+        val max = TextToSpeech.getMaxSpeechInputLength().coerceAtLeast(500)
+        return if (cleaned.length > max) cleaned.take(max) else cleaned
+    }
+
+    private fun toggleTts() {
+        val enabled = !Prefs.isTtsEnabled(this)
+        Prefs.setTtsEnabled(this, enabled)
+        if (!enabled) {
+            pendingSpeech = null
+            tts?.stop()
+        }
+        refreshTtsIcon()
+        Toast.makeText(
+            this,
+            if (enabled) "Ovozli o'qish yoqildi" else "Ovozli o'qish o'chirildi",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun refreshTtsIcon() {
+        val enabled = Prefs.isTtsEnabled(this)
+        ttsToggle.setImageResource(if (enabled) R.drawable.ic_volume_up else R.drawable.ic_volume_off)
+        ttsToggle.imageTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(this, if (enabled) R.color.accent_2 else R.color.muted)
+        )
+        ttsToggle.contentDescription =
+            if (enabled) "Ovozli o'qishni o'chirish" else "Ovozli o'qishni yoqish"
+    }
+
+    private fun refreshKeyUi() {
+        val hasKey = Prefs.getApiKey(this).isNotEmpty()
+        keyWarning.visibility = if (hasKey) View.GONE else View.VISIBLE
+    }
+
+    private fun openSettings() {
+        startActivity(Intent(this, SettingsActivity::class.java))
+    }
+
+    private fun startNewChat() {
+        if (isListening) stopListening()
+        activeRequestId++
+        if (isLoading) setLoading(false)
+        ChatStore.clear()
+        uiMessages.clear()
+        adapter.notifyDataSetChanged()
+        updateEmptyState()
+        hideStatus()
+        tts?.stop()
+        pendingSpeech = null
+        Toast.makeText(this, "Yangi suhbat boshlandi", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateEmptyState() {
+        emptyView.visibility = if (uiMessages.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun appendMessage(message: ChatMessage) {
+        ChatStore.add(message)
+        uiMessages.add(message)
+        adapter.notifyItemInserted(uiMessages.size - 1)
+        updateEmptyState()
+        chatList.post {
+            if (uiMessages.isNotEmpty()) {
+                chatList.scrollToPosition(uiMessages.size - 1)
+            }
+        }
+    }
+
+    private fun sendMessage(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty() || isLoading) return
+
+        val apiKey = Prefs.getApiKey(this)
+        inputEdit.setText("")
+        hideKeyboard()
+
+        if (apiKey.isEmpty()) {
+            appendMessage(ChatMessage(ChatStore.ROLE_USER, text))
+            appendMessage(
+                ChatMessage(
+                    ChatStore.ROLE_MODEL,
+                    "⚠️ " + GeminiClient.MISSING_KEY_MESSAGE,
+                    isError = true
+                )
+            )
+            refreshKeyUi()
+            return
+        }
+
+        if (isListening) stopListening()
+
+        var userName = Prefs.getUserName(this)
+        if (userName.isEmpty()) {
+            val detected = NameDetector.detect(text, ChatStore.awaitingName)
+            if (detected != null) {
+                userName = detected
+                Prefs.setUserName(this, detected)
+                ChatStore.awaitingName = false
+            }
+        }
+
+        appendMessage(ChatMessage(ChatStore.ROLE_USER, text))
+        setLoading(true)
+
+        val requestId = ++activeRequestId
+        val history = ChatStore.messages.toList()
+        val askNameNext = userName.isEmpty()
+        val systemPrompt = GeminiClient.buildSystemPrompt(userName.ifEmpty { null })
+
+        executor.execute {
+            try {
+                val reply = GeminiClient.generate(apiKey, systemPrompt, history)
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    if (requestId != activeRequestId) return@post
+                    onReply(requestId, reply, askNameNext)
+                }
+            } catch (e: GeminiException) {
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    if (requestId != activeRequestId) return@post
+                    onFailure(requestId, e.message ?: "Xatolik yuz berdi. Qayta urinib ko'ring.")
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    if (requestId != activeRequestId) return@post
+                    onFailure(requestId, "Kutilmagan xatolik yuz berdi. Qayta urinib ko'ring.")
+                }
+            }
+        }
+    }
+
+    private fun onReply(requestId: Int, reply: String, askNameNext: Boolean) {
+        if (requestId != activeRequestId) return
+        setLoading(false)
+        appendMessage(ChatMessage(ChatStore.ROLE_MODEL, reply))
+        if (askNameNext) {
+            ChatStore.awaitingName = true
+        }
+        speak(reply)
+    }
+
+    private fun onFailure(requestId: Int, message: String) {
+        if (requestId != activeRequestId) return
+        setLoading(false)
+        appendMessage(ChatMessage(ChatStore.ROLE_MODEL, "⚠️ $message", isError = true))
+    }
+
+    private fun setLoading(loading: Boolean) {
+        isLoading = loading
+        sendButton.isEnabled = !loading
+        micButton.isEnabled = !loading
+        sendButton.alpha = if (loading) 0.45f else 1f
+        micButton.alpha = if (loading) 0.45f else 1f
+        if (loading) {
+            showStatus(
+                "⚡ SWER-AI o'ylayapti...",
+                ContextCompat.getColor(this, R.color.muted)
+            )
+        } else if (!isListening) {
+            hideStatus()
+        }
+    }
+
+    private fun showStatus(text: String, color: Int) {
+        statusText.text = text
+        statusText.setTextColor(color)
+        statusText.visibility = View.VISIBLE
+    }
+
+    private fun hideStatus() {
+        statusText.visibility = View.GONE
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(inputEdit.windowToken, 0)
+    }
+
+    private fun onMicClick() {
+        if (isLoading) return
+        if (isListening) {
+            stopListening()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_RECORD_AUDIO)
+            return
+        }
+        startListening()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_RECORD_AUDIO) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startListening()
+            } else {
+                Toast.makeText(
+                    this,
+                    "Mikrofon uchun ruxsat berilmadi. Matnni yozib yuborishingiz mumkin.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun startListening() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(
+                this,
+                "Bu qurilmada nutqni aniqlash xizmati mavjud emas. Matnni yozib yuboring.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        tts?.stop()
+        pendingSpeech = null
+
+        if (speechRecognizer == null) {
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                setRecognitionListener(recognitionListener)
+            }
+        }
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "uz-UZ")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, this@MainActivity.packageName)
+        }
+
+        try {
+            speechRecognizer?.startListening(intent)
+            isListening = true
+            micButton.setBackgroundResource(R.drawable.bg_mic_button_active)
+            micButton.setImageResource(R.drawable.ic_stop)
+            micButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
+            micButton.contentDescription = "Ovoz yozishni to'xtatish"
+            showStatus(
+                "🎤 Tinglayapman... gapiring",
+                ContextCompat.getColor(this, R.color.accent_2)
+            )
+        } catch (e: Exception) {
+            isListening = false
+            stopListeningUi()
+            Toast.makeText(
+                this,
+                "Nutqni aniqlashni boshlab bo'lmadi. Qayta urinib ko'ring.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun stopListening() {
+        try {
+            speechRecognizer?.cancel()
+        } catch (_: Exception) {
+            // Ignore.
+        }
+        stopListeningUi()
+    }
+
+    private fun stopListeningUi() {
+        isListening = false
+        micButton.setBackgroundResource(R.drawable.bg_mic_button)
+        micButton.setImageResource(R.drawable.ic_mic)
+        micButton.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.text))
+        micButton.contentDescription = "Ovoz bilan yozish"
+        if (isLoading) {
+            showStatus(
+                "⚡ SWER-AI o'ylayapti...",
+                ContextCompat.getColor(this, R.color.muted)
+            )
+        } else {
+            hideStatus()
+        }
+    }
+
+    companion object {
+        private const val REQUEST_RECORD_AUDIO = 1001
+    }
+}
