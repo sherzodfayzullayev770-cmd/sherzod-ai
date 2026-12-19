@@ -1,0 +1,105 @@
+# SWER-AI Android ilovasi (1-versiya)
+
+SWER-AI — Android uchun mahalliy ilova. Kotlin va Gradle bilan yozilgan. Android 7.0 (API 24) va undan yuqori qurilmalarda ishlaydi.
+
+## Imkoniyatlar
+
+- O'zbek tilidagi interfeys va SWER-AI brend dizayni (`#070b16`, `#0d1426`, urg'u ranglari `#6d5efc`, `#22d3ee`, `#f472b6`).
+- Gemini API (`gemini-2.5-flash`) orqali javoblar. So'rov `x-goog-api-key` sarlavhasi bilan yuboriladi.
+- Mikrofon tugmasi Android `SpeechRecognizer` (`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`) orqali ovozni yozadi. Til `uz-UZ`; qurilma uni qo'llamasa, mavjud til ishlatiladi.
+- Javob Android `TextToSpeech` orqali ovoz bilan o'qiladi. O'zbek tili bo'lmasa, qurilmaning mavjud tili ishlatiladi. Yuqoridagi dinamik tugmasi ovozli o'qishni yoqadi/o'chiradi.
+- Suhbat tarixi sessiya davomida xotirada saqlanadi. `＋` tugmasi yangi suhbat boshlaydi.
+- Gemini API kaliti faqat telefonda, ilovaning shaxsiy `SharedPreferences` xotirasida saqlanadi. Kalit kodga yozilmagan va boshqa serverga yuborilmaydi.
+- Xatolar o'zbekcha tushunarli xabar bilan ko'rsatiladi: noto'g'ri kalit, internet yo'q, limit tugadi va hokazo.
+
+2-versiya uchun rejalashtirilgan: Accessibility xizmati orqali ilovalarni ochish. Bu 1-versiyada yo'q.
+
+## APK qayerdan olinadi
+
+Eng oson yo'l — GitHub Releases:
+
+1. Repo sahifasini oching: <https://github.com/sherzodfayzullayev770-cmd/sherzod-ai>
+2. O'ng tomondagi **Releases** bo'limiga o'ting.
+3. **SWER-AI Android 1.0 (debug APK)** nomli relizni oching.
+4. **Assets** bo'limidan `SWER-AI-android-debug.apk` faylini yuklab oling.
+
+Zaxira yo'l — Actions artefakti:
+
+1. Repo sahifasida **Actions** bo'limini oching.
+2. **Android Debug APK** ishini tanlang.
+3. Oxirgi muvaffaqiyatli ishning pastidagi **Artifacts** bo'limidan `swer-ai-android-debug-apk` faylini yuklab oling (ichida `app-debug.apk` bo'ladi).
+
+Actions workflow `.github/workflows/android.yml` faylida:
+
+- `android/**` papkasiga o'zgartirish push qilinsa (yoki workflow qo'lda ishga tushirilsa), debug APK yasaydi.
+- APK ni artifact sifatida saqlaydi (90 kun).
+- APK ni GitHub Release ga qo'yadi. Har safar `android-v1.0` relizi yangilanadi, shuning uchun havola o'zgarmaydi.
+
+APK debug kalit bilan imzolangan. Shu sababli telefonda "Noma'lum manbalardan o'rnatish" ruxsatini yoqish kerak bo'ladi.
+
+## Sherzod nima qilishi kerak
+
+1. **APK ni telefonga yuklab oling** (Releases bo'limidan).
+2. Faylni oching. Brauzer yoki fayl menejeri uchun "Noma'lum ilovalarni o'rnatish" ruxsatini bering. So'ng **O'rnatish** tugmasini bosing. Play Protect ogohlantirsa, "Baribir o'rnatish" ni tanlang.
+3. Ilovani oching. Birinchi ishga tushirishda **Sozlamalar** ekrani avtomatik ochiladi.
+4. **Gemini API kalitini oling:**
+   - Sozlamalardagi "Kalit olish sahifasini ochish" havolasini bosing yoki brauzerda <https://aistudio.google.com/app/apikey> sahifasini oching.
+   - Google hisobingiz bilan kiring.
+   - **Create API key** tugmasini bosing va kalitni nusxalang.
+5. Ilovaga qaytib, kalitni maydonga qo'ying va **Kalitni saqlash** tugmasini bosing. Kalit to'g'ri bo'lsa, asosiy ekranga qaytasiz.
+6. Endi savol yozib **yuborish** tugmasini bosing yoki **mikrofon** tugmasini bosib gapiring. Mikrofon uchun ruxsat so'ralsa, **Ruxsat berish** ni tanlang.
+7. SWER-AI javob beradi va uni ovoz bilan o'qiydi. Yuqoridagi dinamik tugmasi ovozni o'chiradi/yoqadi. Tishli tugma sozlamalarni ochadi. `＋` tugmasi yangi suhbat boshlaydi.
+
+Kalitni keyinroq ham kiritish mumkin: birinchi ekranda **Orqaga** tugmasini bossangiz, ilova ochiladi va "Gemini API kaliti kerak" degan eslatma ko'rinib turadi. Kalitsiz ilova javob bera olmaydi.
+
+## Muammolar va yechimlar
+
+- **"Gemini API kaliti noto'g'ri yoki amal qilmayapti..."** — sozlamalarga o'tib, kalitni qayta tekshiring. Kalitda bo'sh joy yoki ortiqcha belgi bo'lmasin. AI Studio'da yangi kalit yarating.
+- **"Gemini API limiti vaqtincha tugadi..."** — bepul limit tugagan. Birozdan so'ng qayta urinib ko'ring.
+- **"AI serverga ulanib bo'lmadi..."** — internetni tekshiring. Gemini ba'zi hududlarda ishlamasligi mumkin; boshqa tarmoq yoki VPN kerak bo'lishi mumkin.
+- **"Bu qurilmada nutqni aniqlash xizmati mavjud emas..."** — telefonda nutqni aniqlash xizmati (odatda Google ilovasi) yo'q yoki o'chirilgan. Matn yozib yuborish mumkin.
+- **Ovoz noto'g'ri aniqlansa** — mikrofon tugmasini qayta bosing yoki matn yozing. Ba'zi telefonlarda o'zbek tili uchun nutq xizmati alohida o'rnatiladi (Google ilovasi → Sozlamalar → Ovoz → Nutq → Offline nutqni aniqlash).
+- **Ovoz chiqmasa** — telefonning media ovozi yoqilganini tekshiring. O'zbek ovozi o'rnatilmagan bo'lsa, ilova qurilmaning mavjud tili bilan o'qiydi. Android sozlamalarida (Til va kiritish → Matnni ovozga aylantirish) qo'shimcha ovoz paketlarini o'rnatish mumkin.
+
+## Maxfiylik
+
+- Gemini API kaliti faqat qurilmada saqlanadi. U ilova kodida yo'q.
+- Xabarlar to'g'ridan-to'g'ri Google Gemini API ga yuboriladi. Boshqa oraliq server yo'q.
+- Suhbat tarixi faqat xotirada saqlanadi; ilova to'liq yopilganda u tozalanadi.
+- Ilova zaxira nusxalashda kalitni bulutga yubormaslik uchun `android:allowBackup="false"` bilan sozlangan.
+
+## Loyiha tuzilishi
+
+```
+android/
+├── settings.gradle.kts, build.gradle.kts, gradle.properties
+└── app/
+    ├── build.gradle.kts
+    └── src/
+        ├── main/
+        │   ├── AndroidManifest.xml
+        │   ├── java/com/swerai/app/
+        │   │   ├── MainActivity.kt       # chat, mikrofon, TTS
+        │   │   ├── SettingsActivity.kt   # API kalit sozlamalari
+        │   │   ├── GeminiClient.kt       # Gemini so'rovlari va xato xabarlari
+        │   │   ├── ChatAdapter.kt        # suhbat ro'yxati
+        │   │   ├── ChatStore.kt          # sessiya tarixi
+        │   │   ├── NameDetector.kt       # ismni aniqlash (ixtiyoriy)
+        │   │   └── Prefs.kt              # SharedPreferences
+        │   └── res/                      # layout, ranglar, ikonkalar
+        └── test/                         # GeminiClient uchun JVM testlari
+```
+
+## Lokal build
+
+Talablar: JDK 17, Gradle 8.9, Android SDK Platform 35, Build-Tools 35.0.0.
+
+```bash
+cd android
+gradle assembleDebug
+# APK: app/build/outputs/apk/debug/app-debug.apk
+
+gradle testDebugUnitTest
+```
+
+`local.properties` faylida `sdk.dir=/path/to/Android/Sdk` bo'lishi kerak (bu fayl git'ga qo'shilmaydi).
