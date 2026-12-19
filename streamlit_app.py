@@ -3,7 +3,7 @@
 SWER-AI — tabiiy suhbatlashadigan AI yordamchi (Streamlit).
 
 Standart holatda kalitsiz ishlaydigan Pollinations text API ishlatiladi.
-Foydalanuvchi xohlasa, Streamlit secrets orqali OpenAI / Groq / OpenRouter
+Foydalanuvchi xohlasa, Streamlit secrets orqali Gemini / OpenAI / Groq / OpenRouter
 kalitlarini qo'shib, kuchliroq modeldan foydalanishi mumkin.
 """
 
@@ -22,6 +22,10 @@ APP_NAME = "SWER-AI"
 MAX_CONTEXT_MESSAGES = 24      # Kontekstga yuboriladigan oxirgi xabarlar soni
 REQUEST_TIMEOUT = 60           # soniya
 ERROR_PREFIX = "⚠️"
+
+# Gemini (OpenAI-mos endpoint)
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+GEMINI_MODEL = "gemini-2.5-flash"
 
 # Sukut bo'yicha kalitsiz bepul modellar
 POLLINATIONS_URL = "https://text.pollinations.ai/openai"
@@ -389,6 +393,15 @@ def get_providers():
     """Mavjud provayderlar ro'yxati. Kalitli provayderlar birinchi turadi."""
     providers = []
 
+    if _secret("GEMINI_API_KEY"):
+        providers.append({
+            "name": "Gemini",
+            "url": GEMINI_URL,
+            "api_key": _secret("GEMINI_API_KEY"),
+            "model": _secret("GEMINI_MODEL", GEMINI_MODEL),
+            "headers": {},
+        })
+
     if _secret("OPENAI_API_KEY"):
         providers.append({
             "name": "OpenAI",
@@ -516,16 +529,36 @@ def _call_provider(provider, messages):
     error_text = ""
     try:
         body = response.json()
-        err = body.get("error", body)
+        if isinstance(body, list) and body:
+            body = body[0]
+        err = body.get("error", body) if isinstance(body, dict) else body
         if isinstance(err, dict):
             error_text = str(err.get("message") or err.get("code") or "")
         else:
             error_text = str(err)
-    except ValueError:
+    except (ValueError, AttributeError):
         error_text = response.text[:300]
+
+    err_lower = error_text.lower()
+    is_gemini = provider["name"].startswith("Gemini")
+
+    if is_gemini and (
+        response.status_code in (401, 403)
+        or "api_key_invalid" in err_lower
+        or "api key not valid" in err_lower
+        or ("api key" in err_lower and response.status_code == 400)
+    ):
+        raise AIError(
+            "Gemini API kaliti noto'g'ri yoki amal qilmayapti. "
+            "Streamlit secrets'dagi GEMINI_API_KEY qiymatini tekshirib, ilovani qayta ishga tushiring."
+        )
 
     if response.status_code in (402, 429) or "FREE_LIMIT" in error_text.upper() \
             or "rate limit" in error_text.lower():
+        if is_gemini:
+            raise AIError(
+                "Gemini API limiti vaqtincha tugadi. Iltimos, birozdan so'ng qayta yuboring."
+            )
         match = re.search(r"retry after\s+(\d+)\s*s", error_text, re.IGNORECASE)
         seconds = int(match.group(1)) if match else None
         if provider["name"].startswith("Pollinations") or not seconds:
