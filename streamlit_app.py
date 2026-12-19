@@ -105,13 +105,6 @@ Bugungi sana: {datetime.now().strftime('%d.%m.%Y')}.
 """
 
 
-SUGGESTIONS = [
-    "Assalomu alaykum, tanishing!",
-    "Menga kuchli motivatsiya ber",
-    "Qiziqarli hazil ayt",
-    "Bugun ishlarimni nimadan boshlasam bo'ladi?",
-]
-
 AVATAR_USER = "🙂"
 AVATAR_AI = "⚡"
 
@@ -270,14 +263,6 @@ section[data-testid="stSidebar"] .stButton > button[kind="primary"] {
     font-size: clamp(0.92rem, 2.4vw, 1.02rem);
     margin-top: 8px;
 }
-.section-label {
-    color: var(--muted);
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 1.2px;
-    margin: 18px 0 6px;
-}
-
 /* ---------- Chat ---------- */
 div[data-testid="stChatMessage"] {
     background: rgba(255, 255, 255, 0.035);
@@ -686,22 +671,10 @@ for message in messages:
         st.markdown(message["content"])
 
 
-# Bo'sh suhbatda tezkor takliflar
-suggestion_prompt = None
-if not messages:
-    st.markdown('<div class="section-label">Tezkor boshlash</div>', unsafe_allow_html=True)
-    cols = st.columns(2)
-    for i, suggestion in enumerate(SUGGESTIONS):
-        with cols[i % 2]:
-            if st.button(suggestion, key=f"suggestion_{i}", use_container_width=True):
-                suggestion_prompt = suggestion
-
 # Kiritish maydoni
 typed_prompt = st.chat_input("Xabaringizni yozing...")
 
-prompt = typed_prompt or suggestion_prompt
-if prompt:
-    prompt = prompt.strip()
+prompt = typed_prompt.strip() if typed_prompt else ""
 
 if prompt:
     # Foydalanuvchi ismini aniqlash (suhbat davomida saqlanadi)
@@ -732,7 +705,3 @@ if prompt:
         st.session_state.awaiting_name = True
 
     messages.append({"role": "assistant", "content": reply})
-
-    # Taklif tugmasi bosilganda ro'yxatni yangilash
-    if suggestion_prompt:
-        st.rerun()
