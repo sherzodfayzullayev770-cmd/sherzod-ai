@@ -1,0 +1,42 @@
+package com.swerai.app
+
+import android.content.Context
+
+/**
+ * Simple on-device storage. The Gemini API key is never hardcoded and is
+ * stored only in this app's private SharedPreferences.
+ */
+object Prefs {
+    private const val FILE_NAME = "swer_ai_prefs"
+    private const val K_API_KEY = "gemini_api_key"
+    private const val K_TTS_ENABLED = "tts_enabled"
+    private const val K_USER_NAME = "user_name"
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+
+    fun getApiKey(context: Context): String =
+        prefs(context).getString(K_API_KEY, "").orEmpty().trim()
+
+    fun setApiKey(context: Context, key: String) {
+        prefs(context).edit().putString(K_API_KEY, key.trim()).apply()
+    }
+
+    fun clearApiKey(context: Context) {
+        prefs(context).edit().remove(K_API_KEY).apply()
+    }
+
+    fun isTtsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(K_TTS_ENABLED, true)
+
+    fun setTtsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(K_TTS_ENABLED, enabled).apply()
+    }
+
+    fun getUserName(context: Context): String =
+        prefs(context).getString(K_USER_NAME, "").orEmpty().trim()
+
+    fun setUserName(context: Context, name: String) {
+        prefs(context).edit().putString(K_USER_NAME, name.trim()).apply()
+    }
+}
