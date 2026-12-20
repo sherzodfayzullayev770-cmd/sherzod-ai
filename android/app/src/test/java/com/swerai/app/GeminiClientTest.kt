@@ -78,7 +78,8 @@ class GeminiClientTest {
             "Assalomu alaykum!",
             contents.getJSONObject(1).getJSONArray("parts").getJSONObject(0).getString("text")
         )
-        assertEquals(0.85, payload.getJSONObject("generationConfig").getDouble("temperature"), 0.0001)
+        assertEquals(0.7, payload.getJSONObject("generationConfig").getDouble("temperature"), 0.0001)
+        assertEquals(900, payload.getJSONObject("generationConfig").getInt("maxOutputTokens"))
         assertNotNull(payload.getJSONObject("systemInstruction"))
     }
 
@@ -173,7 +174,64 @@ class GeminiClientTest {
         assertEquals(3, messages.length())
         assertEquals("system", messages.getJSONObject(0).getString("role"))
         assertEquals("assistant", messages.getJSONObject(2).getString("role"))
-        assertEquals(2048, payload.getInt("max_tokens"))
+        assertEquals(900, payload.getInt("max_tokens"))
+        assertEquals(0.7, payload.getDouble("temperature"), 0.0001)
+        assertTrue(!payload.has("stream"))
+
+        val streamPayload = GeminiClient.buildOpenAiPayload(
+            "gemini-2.5-flash", "System prompt", history, stream = true
+        )
+        assertTrue(streamPayload.getBoolean("stream"))
+    }
+
+    @Test
+    fun streamingDeltasAreParsed() {
+        val chunk = """{"choices":[{"delta":{"content":"Salom"}}]}"""
+        assertEquals("Salom", GeminiClient.parseOpenAiStreamDelta(chunk))
+        val parts = """{"choices":[{"delta":{"content":[{"type":"text","text":"!"},{"type":"text","text":"?"}]}}]}"""
+        assertEquals("!?", GeminiClient.parseOpenAiStreamDelta(parts))
+        assertEquals("", GeminiClient.parseOpenAiStreamDelta("""{"choices":[{"delta":{}}]}"""))
+    }
+
+    @Test
+    fun fastestLiteModelIsPreferred() {
+        val ids = listOf(
+            "gemini-3.8-pro",
+            "gemini-3.8-flash",
+            "gemini-3.8-flash-lite",
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-2.5-flash",
+            "gemini-3.8-flash-tts"
+        )
+        val picked = GeminiClient.pickModels(ids)
+        assertEquals("gemini-3.8-flash-lite", picked.first())
+        assertTrue(picked.indexOf("gemini-3.5-flash-lite") < picked.indexOf("gemini-3.5-flash"))
+        assertTrue(picked.indexOf("gemini-3.8-flash-lite") < picked.indexOf("gemini-3.8-flash"))
+    }
+
+    @Test
+    fun historyIsLimitedToLastTenMessages() {
+        val history = (1..15).map { i ->
+            ChatMessage(if (i % 2 == 0) ChatStore.ROLE_MODEL else ChatStore.ROLE_USER, "xabar $i")
+        }
+        val payload = GeminiClient.buildPayload("System prompt", history)
+        val contents = payload.getJSONArray("contents")
+        assertEquals(10, contents.length())
+        val first = contents.getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text")
+        assertEquals("xabar 6", first)
+    }
+
+    @Test
+    fun appPickReplyMapsToInstalledApp() {
+        val apps = listOf(
+            AppEntry("Galereya", "com.miui.gallery"),
+            AppEntry("Kamera", "com.android.camera")
+        )
+        assertEquals("com.miui.gallery", GeminiClient.pickAppFromReply("Galereya", apps)?.packageName)
+        assertEquals("com.android.camera", GeminiClient.pickAppFromReply("\"Kamera\".", apps)?.packageName)
+        assertEquals(null, GeminiClient.pickAppFromReply("NONE", apps))
+        assertEquals(null, GeminiClient.pickAppFromReply("Telegram", apps))
     }
 
     @Test
