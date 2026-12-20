@@ -135,6 +135,48 @@ class GeminiTtsTest {
         assertArrayEquals(data, audio.pcm)
     }
 
+    @Test
+    fun picksNewestTtsModelsInOrder() {
+        val ids = listOf(
+            "gemini-3.8-flash-tts",
+            "gemini-3.7-flash-tts",
+            "gemini-3.6-flash-tts",
+            "gemini-3.5-flash-tts",
+            "gemini-3.8-flash-lite-tts",
+            "gemini-3.7-flash-lite-tts"
+        )
+        val models = ids.map { GeminiTts.ModelInfo(id = it, methods = listOf("generateContent")) }
+        assertEquals(
+            listOf(
+                "gemini-3.8-flash-tts",
+                "gemini-3.7-flash-tts",
+                "gemini-3.6-flash-tts",
+                "gemini-3.5-flash-tts",
+                "gemini-3.8-flash-lite-tts",
+                "gemini-3.7-flash-lite-tts"
+            ),
+            GeminiTts.pickTtsModels(models)
+        )
+    }
+
+    @Test
+    fun quotaModelsAreSkippedForCooldown() {
+        val key = "test-key-quota"
+        val model = "gemini-3.8-flash-tts"
+        GeminiTts.clearQuota(model, key)
+        assertTrue(!GeminiTts.isCoolingDown(model, key))
+        GeminiTts.markQuota(model, key)
+        assertTrue(GeminiTts.isCoolingDown(model, key))
+        assertTrue(!GeminiTts.isCoolingDown("gemini-3.7-flash-tts", key))
+        assertTrue(GeminiTts.isCoolingDown(model.uppercase(), key))
+        GeminiTts.clearQuota(model, key)
+        assertTrue(!GeminiTts.isCoolingDown(model, key))
+        assertEquals(
+            "Gemini TTS kvotasi tugadi, telefon ovozi ishlatilmoqda",
+            GeminiTts.TTS_QUOTA_MESSAGE
+        )
+    }
+
     private fun wavFile(sampleRate: Int, channels: Int, bits: Int, data: ByteArray): ByteArray {
         val byteRate = sampleRate * channels * bits / 8
         val blockAlign = channels * bits / 8
