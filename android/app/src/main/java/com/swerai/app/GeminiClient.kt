@@ -58,6 +58,29 @@ data class AttemptError(
         return "resource_exhausted" in lower || "rate limit" in lower ||
             "quota" in lower || "too many requests" in lower
     }
+
+    fun isRetryable(): Boolean {
+        if (code in setOf(429, 500, 502, 503, 504)) return true
+        if (code == 0) {
+            val mappedLower = (mapped ?: "").lowercase(Locale.ROOT)
+            return mappedLower == GeminiClient.TIMEOUT_MESSAGE.lowercase(Locale.ROOT) ||
+                "timeout" in mappedLower
+        }
+        return false
+    }
+
+    fun isTransient(): Boolean = isRetryable()
+
+    fun isTemporary(): Boolean = isRetryable()
+
+    fun isOverloaded(): Boolean {
+        if (code == 503) return true
+        val lower = "$body $detail ${mapped ?: ""}".lowercase(Locale.ROOT)
+        return "high demand" in lower || "overloaded" in lower ||
+            "currently experiencing" in lower
+    }
+
+    fun isServerProblem(): Boolean = code in 500..599
 }
 
 object GeminiClient {
@@ -65,7 +88,8 @@ object GeminiClient {
     private const val OPENAI_CHAT_PATH = "/v1beta/openai/chat/completions"
     private const val OPENAI_MODELS_PATH = "/v1beta/openai/models"
     private const val GEMINI_MODELS_PATH = "/v1beta/models"
-    private const val USER_AGENT = "SWER-AI-Android/1.6"
+    private const val USER_AGENT = "SWER-AI-Android/1.7"
+    private const val STICKY_MODEL_TTL_MS = 3 * 60 * 1000L
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 25_000
     private const val MAX_CONTEXT_MESSAGES = 10
@@ -74,9 +98,6 @@ object GeminiClient {
     private const val NETWORK_RETRY_DELAY_MS = 250L
     private const val LOG_TAG = "SWER-AI"
 
-    // Newest flash models first (the key decides which exist), then lite
-    // models, then older flash models. Pro models are not listed here, so
-    // they are used only when no flash model is available.
     private val PREFERRED_MODELS = listOf(
         "gemini-3.8-flash",
         "gemini-3.7-flash",
@@ -107,12 +128,24 @@ object GeminiClient {
         "Gemini server noto'g'ri javob qaytardi. Qayta urinib ko'ring."
     const val EMPTY_REPLY_MESSAGE =
         "Gemini bo'sh javob qaytardi. Iltimos, qayta yuboring."
+    const val BUSY_MESSAGE =
+        "Gemini hozir band. Birozdan keyin qayta urinib ko'ring."
+    const val OVERLOADED_MESSAGE = BUSY_MESSAGE
+    const val ALL_MODELS_BUSY_MESSAGE = BUSY_MESSAGE
+    const val SERVICE_BUSY_MESSAGE = BUSY_MESSAGE
+    const val GEMINI_BUSY_MESSAGE = BUSY_MESSAGE
 
     @Volatile
     private var cachedKey: String = ""
 
     @Volatile
     private var cachedModels: List<String> = emptyList()
+
+    @Volatile
+    private var stickyModel: String = ""
+
+    @Volatile
+    private var stickyUntil: Long = 0L
 
     @Volatile
     var lastLatencyMs: Long = 0
@@ -125,16 +158,10 @@ object GeminiClient {
     private class ModelAttempt(
         val reply: String? = null,
         val openAiError: AttemptError? = null,
-        val generateError: AttemptError? = null
+        val generateError: AttemptError? = null,
+        val hadStreamDelta: Boolean = false
     )
 
-    /**
-     * Sends a chat request. The OpenAI-compatible endpoint with a Bearer token is
-     * tried first (with SSE streaming when [onDelta] is given); Gemini
-     * generateContent is the fallback. When no model is set by the user, the
-     * fastest matching model for the key is used and the working model is
-     * remembered. [onDelta] receives the cumulative reply text as it arrives.
-     */
     fun generate(
         apiKey: String,
         systemPrompt: String,
@@ -144,46 +171,94 @@ object GeminiClient {
     ): String {
         val startedAt = System.currentTimeMillis()
         val manual = preferredModel.trim().removePrefix("models/")
+        val tried = mutableSetOf<String>()
+        var round = 0
+        var useStreaming = onDelta != null
+        var lastOpenAiError: AttemptError? = null
+        var lastGenError: AttemptError? = null
+        var allBusy = true
+        var anyAttempt = false
+
         if (manual.isNotEmpty()) {
-            val attempt = attemptModel(apiKey, manual, systemPrompt, history, onDelta, false)
+            val attempt = attemptModel(
+                apiKey, manual, systemPrompt, history,
+                if (useStreaming) onDelta else null, false
+            )
             val reply = attempt.reply
             if (reply != null) {
+                markSticky(manual)
+                rememberModel(apiKey, manual)
                 logSuccess(manual, reply, startedAt, onDelta != null)
                 return reply
             }
-            throw GeminiException(
-                buildFailureMessage(attempt.openAiError!!, attempt.generateError!!)
-            )
+            val openAiError = attempt.openAiError!!
+            val genError = attempt.generateError!!
+            lastOpenAiError = openAiError
+            lastGenError = genError
+            tried += manual.lowercase()
+            anyAttempt = true
+            if (!(openAiError.isOverloaded() || genError.isOverloaded())) allBusy = false
+            val keyProblem = openAiError.isKeyProblem() || genError.isKeyProblem()
+            val retryable = openAiError.isRetryable() || genError.isRetryable() ||
+                openAiError.isModelProblem() || genError.isModelProblem()
+            if (keyProblem) {
+                throw GeminiException(buildFailureMessage(openAiError, genError))
+            }
+            if (!retryable) {
+                throw GeminiException(buildFailureMessage(openAiError, genError))
+            }
+            if (useStreaming) useStreaming = false
         }
 
-        val tried = mutableSetOf<String>()
-        var round = 0
         while (true) {
-            val candidates = if (round == 0) resolveCandidates(apiKey) else refreshCandidates(apiKey)
+            val rawCandidates = if (round == 0) resolveCandidates(apiKey) else refreshCandidates(apiKey)
             round++
-            val toTry = candidates.filter { it !in tried }
+            val candidates = applySticky(rawCandidates)
+            val toTry = candidates.filter { it.lowercase() !in tried }
             if (toTry.isEmpty()) break
 
             for ((index, model) in toTry.withIndex()) {
                 val isLast = index == toTry.lastIndex
                 val attempt = attemptModel(
-                    apiKey, model, systemPrompt, history, onDelta,
+                    apiKey, model, systemPrompt, history,
+                    if (useStreaming) onDelta else null,
                     skipGenerateOnModelProblem = !isLast
                 )
                 val reply = attempt.reply
                 if (reply != null) {
+                    markSticky(model)
                     rememberModel(apiKey, model)
                     logSuccess(model, reply, startedAt, onDelta != null)
                     return reply
                 }
                 val openAiError = attempt.openAiError!!
                 val genError = attempt.generateError!!
-                tried += model
+                tried += model.lowercase()
+                lastOpenAiError = openAiError
+                lastGenError = genError
+                anyAttempt = true
+                if (!(openAiError.isOverloaded() || genError.isOverloaded())) allBusy = false
+                if (useStreaming) useStreaming = false
+
+                val retryable = openAiError.isRetryable() || genError.isRetryable() ||
+                    openAiError.isModelProblem() || genError.isModelProblem()
+                if (!retryable) {
+                    if (openAiError.isKeyProblem() || genError.isKeyProblem()) {
+                        throw GeminiException(buildFailureMessage(openAiError, genError))
+                    }
+                    throw GeminiException(buildFailureMessage(openAiError, genError))
+                }
                 if (openAiError.isModelProblem() && !isLast) continue
                 if (genError.isModelProblem() && !isLast) continue
-                throw GeminiException(buildFailureMessage(openAiError, genError))
             }
             if (round >= 2) break
+        }
+
+        if (anyAttempt && allBusy) {
+            throw GeminiException(BUSY_MESSAGE)
+        }
+        if (lastOpenAiError != null && lastGenError != null) {
+            throw GeminiException(buildFailureMessage(lastOpenAiError, lastGenError))
         }
         throw GeminiException(
             "Kalitga ochiq Gemini modeli ishlamadi. Sozlamalarda model maydonini bo'sh " +
@@ -191,10 +266,6 @@ object GeminiClient {
         )
     }
 
-    /**
-     * Tries one model: OpenAI-compatible endpoint (streaming if onDelta is set)
-     * first, then generateContent. A network failure is retried once quickly.
-     */
     private fun attemptModel(
         apiKey: String,
         model: String,
@@ -224,7 +295,6 @@ object GeminiClient {
                 genError = e.error
             }
 
-            // Network failure on both paths: wait a moment and try once more.
             if (openAiError.code == 0 && genError.code == 0 && !networkRetried) {
                 networkRetried = true
                 try {
@@ -249,7 +319,6 @@ object GeminiClient {
                 "chat model=$model time=${elapsed}ms chars=${reply.length} tokens≈$approxTokens stream=$streamed"
             )
         } catch (_: Exception) {
-            // Logging must never break chat.
         }
     }
 
@@ -272,8 +341,8 @@ object GeminiClient {
     }
 
     private fun resolveCandidates(apiKey: String): List<String> {
-        if (apiKey == cachedKey && cachedModels.isNotEmpty()) return cachedModels
-        return refreshCandidates(apiKey)
+        if (apiKey == cachedKey && cachedModels.isNotEmpty()) return applySticky(cachedModels)
+        return applySticky(refreshCandidates(apiKey))
     }
 
     private fun refreshCandidates(apiKey: String): List<String> {
@@ -293,6 +362,21 @@ object GeminiClient {
     private fun rememberModel(apiKey: String, model: String) {
         cachedKey = apiKey
         cachedModels = listOf(model) + cachedModels.filter { it != model }
+    }
+
+    private fun markSticky(model: String) {
+        stickyModel = model
+        stickyUntil = System.currentTimeMillis() + STICKY_MODEL_TTL_MS
+    }
+
+    private fun applySticky(list: List<String>): List<String> {
+        val now = System.currentTimeMillis()
+        if (stickyModel.isEmpty() || now >= stickyUntil) {
+            if (now >= stickyUntil) stickyModel = ""
+            return list
+        }
+        val sticky = stickyModel
+        return listOf(sticky) + list.filter { !it.equals(sticky, ignoreCase = true) }
     }
 
     private fun fetchModelIds(apiKey: String): List<String> {
@@ -410,11 +494,6 @@ object GeminiClient {
         }
     }
 
-    /**
-     * Reads an SSE stream (`data: {...}` lines) and reports the cumulative text
-     * through onDelta. Some servers ignore `stream` and send one JSON body; that
-     * case is handled too.
-     */
     private fun readOpenAiStream(
         connection: HttpURLConnection,
         reader: BufferedReader,
@@ -427,6 +506,8 @@ object GeminiClient {
             )
         val trimmedFirst = firstLine.trimStart()
         val looksSse = "text/event-stream" in contentType || trimmedFirst.startsWith("data:")
+        var sentAny = false
+        var lastPartial = ""
         try {
             if (!looksSse) {
                 val raw = StringBuilder(firstLine)
@@ -449,7 +530,10 @@ object GeminiClient {
                         val delta = parseOpenAiStreamDelta(data)
                         if (delta.isNotEmpty()) {
                             builder.append(delta)
-                            onDelta(builder.toString())
+                            val full = builder.toString()
+                            lastPartial = full
+                            onDelta(full)
+                            sentAny = true
                         }
                     }
                 }
@@ -462,16 +546,27 @@ object GeminiClient {
                 )
             }
             return reply
+        } catch (e: Exception) {
+            val partial = lastPartial.trim()
+            if (sentAny && partial.isNotEmpty()) {
+                return partial
+            }
+            if (e is AttemptException) throw e
+            if (e is SocketTimeoutException) {
+                throw AttemptException(AttemptError("OpenAI chat", 0, mapped = TIMEOUT_MESSAGE))
+            }
+            if (e is IOException) {
+                throw AttemptException(AttemptError("OpenAI chat", 0, mapped = NETWORK_ERROR_MESSAGE))
+            }
+            throw e
         } finally {
             try {
                 reader.close()
             } catch (_: Exception) {
-                // Ignore close errors.
             }
         }
     }
 
-    /** Extracts the text piece from one SSE `data:` JSON chunk. */
     fun parseOpenAiStreamDelta(data: String): String {
         try {
             val root = JSONObject(data)
@@ -606,11 +701,6 @@ object GeminiClient {
 
     fun pickModel(ids: List<String>): String? = pickModels(ids).firstOrNull()
 
-    /**
-     * Returns all chat models in the order they should be tried: preferred fast
-     * models first (only if the key lists them), then the remaining flash models
-     * from newest to oldest, then other models.
-     */
     fun pickModels(ids: List<String>): List<String> {
         val candidates = ids
             .map { it.trim().removePrefix("models/") }
@@ -825,7 +915,6 @@ object GeminiClient {
                 }
             }
         } catch (_: Exception) {
-            // Fall through to the raw body text.
         }
         return body.take(300) to ""
     }
