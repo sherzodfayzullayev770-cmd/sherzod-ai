@@ -13,6 +13,8 @@ object Prefs {
     private const val K_USER_NAME = "user_name"
     private const val K_MODEL = "gemini_model"
     private const val K_VOICE_MODE = "voice_mode"
+    private const val K_TTS_VOICE = "tts_voice"
+    private const val K_TTS_MODEL = "tts_model"
 
     const val VOICE_GEMINI = "gemini"
     const val VOICE_PHONE = "phone"
@@ -46,6 +48,23 @@ object Prefs {
     fun setVoiceMode(context: Context, mode: String) {
         val value = if (mode == VOICE_PHONE) VOICE_PHONE else VOICE_GEMINI
         prefs(context).edit().putString(K_VOICE_MODE, value).apply()
+    }
+
+    fun getTtsVoice(context: Context): String {
+        val value = prefs(context).getString(K_TTS_VOICE, "").orEmpty().trim()
+        return if (value.isEmpty()) GeminiTts.DEFAULT_VOICE else value
+    }
+
+    fun setTtsVoice(context: Context, voice: String) {
+        prefs(context).edit().putString(K_TTS_VOICE, voice.trim()).apply()
+    }
+
+    /** Last Gemini TTS model that worked for this key. Empty means "find it again". */
+    fun getTtsModel(context: Context): String =
+        prefs(context).getString(K_TTS_MODEL, "").orEmpty().trim()
+
+    fun setTtsModel(context: Context, model: String) {
+        prefs(context).edit().putString(K_TTS_MODEL, model.trim()).apply()
     }
 
     fun isTtsEnabled(context: Context): Boolean =
