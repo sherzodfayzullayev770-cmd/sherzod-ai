@@ -3,6 +3,9 @@ package com.swerai.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -15,6 +18,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import java.util.Locale
+import java.util.concurrent.Executors
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -22,11 +27,27 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var modelEdit: EditText
     private lateinit var voiceGemini: RadioButton
     private lateinit var voicePhone: RadioButton
+    private lateinit var voiceKore: RadioButton
+    private lateinit var voicePuck: RadioButton
+    private lateinit var voiceCharon: RadioButton
+    private lateinit var voiceAoede: RadioButton
+    private lateinit var currentVoiceText: TextView
+    private lateinit var testVoiceButton: TextView
+    private lateinit var voiceTestResult: TextView
     private lateinit var showKeyCheck: CheckBox
     private lateinit var saveButton: TextView
     private lateinit var clearButton: TextView
     private lateinit var backButton: ImageButton
     private lateinit var openKeySiteButton: TextView
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val testExecutor = Executors.newSingleThreadExecutor()
+    private var testTts: TextToSpeech? = null
+    private var testTtsReady = false
+    private var pendingPhoneTest: String? = null
+
+    @Volatile
+    private var testToken = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,6 +57,13 @@ class SettingsActivity : AppCompatActivity() {
         modelEdit = findViewById(R.id.modelEdit)
         voiceGemini = findViewById(R.id.voiceGemini)
         voicePhone = findViewById(R.id.voicePhone)
+        voiceKore = findViewById(R.id.voiceKore)
+        voicePuck = findViewById(R.id.voicePuck)
+        voiceCharon = findViewById(R.id.voiceCharon)
+        voiceAoede = findViewById(R.id.voiceAoede)
+        currentVoiceText = findViewById(R.id.currentVoiceText)
+        testVoiceButton = findViewById(R.id.testVoiceButton)
+        voiceTestResult = findViewById(R.id.voiceTestResult)
         showKeyCheck = findViewById(R.id.showKeyCheck)
         saveButton = findViewById(R.id.saveButton)
         clearButton = findViewById(R.id.clearButton)
@@ -50,12 +78,28 @@ class SettingsActivity : AppCompatActivity() {
         } else {
             voiceGemini.isChecked = true
         }
+        selectVoice(GeminiTts.normalizeVoice(Prefs.getTtsVoice(this)))
+        refreshCurrentVoiceText()
         refreshClearButton()
 
         backButton.setOnClickListener { finish() }
         saveButton.setOnClickListener { saveKey() }
         clearButton.setOnClickListener { confirmClearKey() }
         openKeySiteButton.setOnClickListener { openKeySite() }
+        testVoiceButton.setOnClickListener { testVoice() }
+        val voiceModeListener = View.OnClickListener {
+            Prefs.setVoiceMode(
+                this,
+                if (voicePhone.isChecked) Prefs.VOICE_PHONE else Prefs.VOICE_GEMINI
+            )
+            refreshCurrentVoiceText()
+        }
+        voiceGemini.setOnClickListener(voiceModeListener)
+        voicePhone.setOnClickListener(voiceModeListener)
+        val voicePickListener = View.OnClickListener { refreshCurrentVoiceText() }
+        for (button in listOf(voiceKore, voicePuck, voiceCharon, voiceAoede)) {
+            button.setOnClickListener(voicePickListener)
+        }
 
         apiKeyEdit.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
@@ -107,6 +151,7 @@ class SettingsActivity : AppCompatActivity() {
             this,
             if (voicePhone.isChecked) Prefs.VOICE_PHONE else Prefs.VOICE_GEMINI
         )
+        Prefs.setTtsVoice(this, selectedVoice())
         hideKeyboard()
         Toast.makeText(this, "Kalit saqlandi ✅", Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK)
@@ -153,5 +198,199 @@ class SettingsActivity : AppCompatActivity() {
     private fun hideKeyboard() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(apiKeyEdit.windowToken, 0)
+    }
+
+    // ----- Voice selection and voice test ---------------------------------
+
+    private fun selectVoice(voice: String) {
+        when (GeminiTts.normalizeVoice(voice)) {
+            "Puck" -> voicePuck.isChecked = true
+            "Charon" -> voiceCharon.isChecked = true
+            "Aoede" -> voiceAoede.isChecked = true
+            else -> voiceKore.isChecked = true
+        }
+    }
+
+    private fun selectedVoice(): String = when {
+        voicePuck.isChecked -> "Puck"
+        voiceCharon.isChecked -> "Charon"
+        voiceAoede.isChecked -> "Aoede"
+        else -> GeminiTts.DEFAULT_VOICE
+    }
+
+    private fun refreshCurrentVoiceText() {
+        val phoneMode = voicePhone.isChecked
+        val model = Prefs.getTtsModel(this)
+        currentVoiceText.text = if (phoneMode) {
+            "Hozirgi ovoz: Telefon (qurilma ovozi)"
+        } else {
+            val modelText = if (model.isBlank()) {
+                "hali aniqlanmagan — «Ovozni sinab ko'r» bosing"
+            } else {
+                model
+            }
+            "Hozirgi ovoz: Gemini • ovoz: ${selectedVoice()} • model: $modelText"
+        }
+    }
+
+    private fun resetTestButton() {
+        testVoiceButton.isEnabled = true
+        testVoiceButton.alpha = 1f
+        testVoiceButton.text = "🔊 Ovozni sinab ko'r"
+    }
+
+    private fun cancelVoiceTest() {
+        testToken++
+        pendingPhoneTest = null
+        try {
+            testTts?.stop()
+        } catch (_: Exception) {
+            // Ignore.
+        }
+        resetTestButton()
+    }
+
+    private fun testVoice() {
+        cancelVoiceTest()
+        val token = testToken
+        val voice = selectedVoice()
+        Prefs.setTtsVoice(this, voice)
+        val mode = if (voicePhone.isChecked) Prefs.VOICE_PHONE else Prefs.VOICE_GEMINI
+        val key = apiKeyEdit.text.toString().trim().ifEmpty { Prefs.getApiKey(this) }
+        voiceTestResult.visibility = View.VISIBLE
+        voiceTestResult.text = "⏳ Ovoz sinab ko'rilmoqda..."
+        testVoiceButton.isEnabled = false
+        testVoiceButton.alpha = 0.5f
+        testVoiceButton.text = "⏳ Sinayapman..."
+        val sample = "Salom! Men SWER-AI man. Ovozim sizga yoqadi degan umiddaman."
+        if (mode == Prefs.VOICE_PHONE) {
+            runPhoneTest(sample, token)
+            return
+        }
+        if (key.isEmpty()) {
+            voiceTestResult.text = "❌ Gemini kaliti kiritilmagan.\nAvval API kalitni kiriting yoki «Ovoz: Telefon» ni tanlang."
+            resetTestButton()
+            return
+        }
+        runGeminiTest(key, voice, sample, token)
+    }
+
+    private fun runGeminiTest(key: String, voice: String, sample: String, token: Int) {
+        testExecutor.execute {
+            try {
+                val result = GeminiTts.synthesize(key, sample, voice, Prefs.getTtsModel(this))
+                Prefs.setTtsModel(this, result.model)
+                if (token != testToken) return@execute
+                val rate = result.audio.sampleRate
+                mainHandler.post {
+                    if (token != testToken) return@post
+                    voiceTestResult.text =
+                        "✅ Gemini ovozi ishladi.\nModel: ${result.model}\nOvoz: ${result.voice}\n" +
+                            "Format: 16-bit PCM, $rate Hz"
+                    refreshCurrentVoiceText()
+                }
+                GeminiTts.play(result.audio) { token != testToken }
+                if (token != testToken) return@execute
+                mainHandler.post { if (token == testToken) resetTestButton() }
+            } catch (e: Exception) {
+                if (token != testToken) return@execute
+                mainHandler.post {
+                    if (token != testToken) return@post
+                    val reason = (e.message ?: "noma'lum xato").replace(Regex("\\s+"), " ").trim()
+                    voiceTestResult.text =
+                        "❌ Gemini TTS ishlamadi (ovoz: $voice).\nSabab: $reason\n" +
+                            "Ilova telefon ovoziga o'tadi, lekin Gemini ovozi hozir ishlamayapti."
+                    resetTestButton()
+                }
+            }
+        }
+    }
+
+    private fun runPhoneTest(sample: String, token: Int) {
+        val engine = testTts
+        if (engine != null && testTtsReady) {
+            speakPhone(engine, sample, token)
+            return
+        }
+        pendingPhoneTest = sample
+        testTts = TextToSpeech(this) { status ->
+            testTtsReady = status == TextToSpeech.SUCCESS
+            val pending = pendingPhoneTest
+            pendingPhoneTest = null
+            if (testTtsReady && pending != null && token == testToken) {
+                val readyEngine = testTts
+                if (readyEngine != null) {
+                    configurePhoneVoice(readyEngine)
+                    speakPhone(readyEngine, pending, token)
+                }
+            } else if (!testTtsReady && token == testToken) {
+                voiceTestResult.text = "❌ Telefon ovozi ishlamadi (TTS xizmati topilmadi)."
+                resetTestButton()
+            }
+        }
+    }
+
+    private fun configurePhoneVoice(engine: TextToSpeech) {
+        try {
+            val uzUz = Locale.forLanguageTag("uz-UZ")
+            val uz = Locale.forLanguageTag("uz")
+            val bestUz = engine.voices.orEmpty()
+                .filter { it.locale.language.equals("uz", ignoreCase = true) }
+                .sortedByDescending { voice ->
+                    (if (voice.locale == uzUz) 2 else 1) +
+                        (if (!voice.isNetworkConnectionRequired) 1 else 0)
+                }
+                .firstOrNull()
+            val selected = bestUz != null && engine.setVoice(bestUz) == TextToSpeech.SUCCESS
+            if (!selected) {
+                engine.language = when {
+                    engine.isLanguageAvailable(uzUz) >= TextToSpeech.LANG_AVAILABLE -> uzUz
+                    engine.isLanguageAvailable(uz) >= TextToSpeech.LANG_AVAILABLE -> uz
+                    else -> Locale.getDefault()
+                }
+            }
+        } catch (_: Exception) {
+            try {
+                engine.language = Locale.getDefault()
+            } catch (_: Exception) {
+                // Ignore.
+            }
+        }
+        engine.setSpeechRate(0.95f)
+        engine.setPitch(1.0f)
+    }
+
+    private fun speakPhone(engine: TextToSpeech, text: String, token: Int) {
+        var ok = false
+        try {
+            ok = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "swer-ai-test-" + System.nanoTime()) != TextToSpeech.ERROR
+            if (!ok) {
+                engine.language = Locale.getDefault()
+                ok = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "swer-ai-test2-" + System.nanoTime()) != TextToSpeech.ERROR
+            }
+        } catch (_: Exception) {
+            ok = false
+        }
+        if (token != testToken) return
+        if (ok) {
+            voiceTestResult.text = "✅ Telefon ovozi ishladi.\nOvoz: qurilmaning matnni ovozga aylantirish xizmati."
+        } else {
+            voiceTestResult.text = "❌ Telefon ovozi ishlamadi.\nTelefon sozlamalarida matnni ovozga aylantirish xizmatini tekshiring."
+        }
+        resetTestButton()
+    }
+
+    override fun onDestroy() {
+        cancelVoiceTest()
+        testExecutor.shutdownNow()
+        try {
+            testTts?.stop()
+            testTts?.shutdown()
+        } catch (_: Exception) {
+            // Ignore.
+        }
+        testTts = null
+        mainHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 }
