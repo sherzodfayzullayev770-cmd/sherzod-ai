@@ -147,6 +147,50 @@
                     android:textColorHint="@color/muted"
                     android:textSize="14sp" />
 
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="Ovoz"
+                    android:textColor="@color/text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <RadioGroup
+                    android:id="@+id/voiceGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/voiceGemini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/accent_2"
+                        android:text="Ovoz: Gemini"
+                        android:textColor="@color/text"
+                        android:textSize="14sp" />
+
+                    <RadioButton
+                        android:id="@+id/voicePhone"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/accent_2"
+                        android:text="Ovoz: Telefon"
+                        android:textColor="@color/text"
+                        android:textSize="14sp" />
+                </RadioGroup>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="Gemini ovozi tabiiyroq eshitiladi. U ishlamasa, ilova telefon ovoziga o'zi o'tadi."
+                    android:textColor="@color/muted"
+                    android:textSize="12sp" />
+
                 <CheckBox
                     android:id="@+id/showKeyCheck"
                     android:layout_width="wrap_content"

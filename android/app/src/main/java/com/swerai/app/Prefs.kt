@@ -12,6 +12,10 @@ object Prefs {
     private const val K_TTS_ENABLED = "tts_enabled"
     private const val K_USER_NAME = "user_name"
     private const val K_MODEL = "gemini_model"
+    private const val K_VOICE_MODE = "voice_mode"
+
+    const val VOICE_GEMINI = "gemini"
+    const val VOICE_PHONE = "phone"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
@@ -32,6 +36,16 @@ object Prefs {
 
     fun setModel(context: Context, model: String) {
         prefs(context).edit().putString(K_MODEL, model.trim()).apply()
+    }
+
+    fun getVoiceMode(context: Context): String {
+        val value = prefs(context).getString(K_VOICE_MODE, VOICE_GEMINI).orEmpty()
+        return if (value == VOICE_PHONE) VOICE_PHONE else VOICE_GEMINI
+    }
+
+    fun setVoiceMode(context: Context, mode: String) {
+        val value = if (mode == VOICE_PHONE) VOICE_PHONE else VOICE_GEMINI
+        prefs(context).edit().putString(K_VOICE_MODE, value).apply()
     }
 
     fun isTtsEnabled(context: Context): Boolean =
