@@ -31,8 +31,34 @@ object AppFinder {
         }.distinctBy { it.packageName }
     }
 
-    fun find(context: Context, query: String): AppEntry? =
-        CommandRouter.matchApp(query, installedApps(context))
+    fun find(context: Context, query: String): AppEntry? {
+        val apps = installedApps(context)
+        CommandRouter.matchApp(query, apps)?.let { return it }
+        return findKnownPackage(context, query)
+    }
+
+    /**
+     * Fallback for gallery, camera and other apps that are hidden from the
+     * normal launcher query on some phones. The package names come from the
+     * synonym dictionary and are declared in AndroidManifest <queries>.
+     */
+    fun findKnownPackage(context: Context, query: String): AppEntry? {
+        val pm = context.packageManager
+        for (pkg in CommandRouter.knownPackages(query)) {
+            try {
+                if (pm.getLaunchIntentForPackage(pkg) == null) continue
+                val label = try {
+                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().trim()
+                } catch (_: Exception) {
+                    ""
+                }
+                return AppEntry(label.ifEmpty { pkg }, pkg)
+            } catch (_: Exception) {
+                // Try the next known package.
+            }
+        }
+        return null
+    }
 
     fun open(context: Context, packageName: String): Boolean {
         return try {

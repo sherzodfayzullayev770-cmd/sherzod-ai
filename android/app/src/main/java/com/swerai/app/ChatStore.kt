@@ -3,7 +3,9 @@ package com.swerai.app
 data class ChatMessage(
     val role: String,
     val text: String,
-    val isError: Boolean = false
+    val isError: Boolean = false,
+    val isTyping: Boolean = false,
+    val timestamp: Long = System.currentTimeMillis()
 )
 
 /**
