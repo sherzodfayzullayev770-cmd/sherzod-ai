@@ -8,7 +8,8 @@
         android:name="android.hardware.microphone"
         android:required="false" />
 
-    <!-- Android 11+ package visibility for speech recognition, TTS engines and launcher apps. -->
+    <!-- Android 11+ package visibility for speech recognition, TTS engines, launcher apps
+         and the known gallery/camera/browser packages used by app commands. -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -20,6 +21,102 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <package android:name="com.google.android.apps.photos" />
+        <package android:name="com.miui.gallery" />
+        <package android:name="com.samsung.android.gallery" />
+        <package android:name="com.coloros.gallery3d" />
+        <package android:name="com.oneplus.gallery" />
+        <package android:name="com.android.gallery3d" />
+        <package android:name="com.sec.android.gallery3d" />
+        <package android:name="com.oplus.gallery" />
+        <package android:name="com.transsion.gallery" />
+        <package android:name="com.huawei.photos" />
+        <package android:name="com.android.camera" />
+        <package android:name="com.android.camera2" />
+        <package android:name="com.google.android.GoogleCamera" />
+        <package android:name="com.google.android.apps.camera" />
+        <package android:name="com.miui.camera" />
+        <package android:name="com.sec.android.app.camera" />
+        <package android:name="com.coloros.camera" />
+        <package android:name="com.oneplus.camera" />
+        <package android:name="com.oplus.camera" />
+        <package android:name="com.android.chrome" />
+        <package android:name="org.mozilla.firefox" />
+        <package android:name="com.sec.android.app.sbrowser" />
+        <package android:name="com.opera.browser" />
+        <package android:name="com.brave.browser" />
+        <package android:name="com.google.android.calculator" />
+        <package android:name="com.android.calculator2" />
+        <package android:name="com.miui.calculator" />
+        <package android:name="com.sec.android.app.popupcalculator" />
+        <package android:name="com.coloros.calculator" />
+        <package android:name="com.oneplus.calculator" />
+        <package android:name="com.google.android.calendar" />
+        <package android:name="com.android.calendar" />
+        <package android:name="com.samsung.android.calendar" />
+        <package android:name="com.miui.calendar" />
+        <package android:name="com.coloros.calendar" />
+        <package android:name="com.google.android.contacts" />
+        <package android:name="com.android.contacts" />
+        <package android:name="com.samsung.android.app.contacts" />
+        <package android:name="com.miui.contacts" />
+        <package android:name="com.coloros.contacts" />
+        <package android:name="com.google.android.dialer" />
+        <package android:name="com.android.dialer" />
+        <package android:name="com.samsung.android.dialer" />
+        <package android:name="com.google.android.apps.messaging" />
+        <package android:name="com.android.mms" />
+        <package android:name="com.samsung.android.messaging" />
+        <package android:name="com.coloros.mms" />
+        <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.miui.player" />
+        <package android:name="com.sec.android.app.music" />
+        <package android:name="com.coloros.music" />
+        <package android:name="com.google.android.videos" />
+        <package android:name="com.mxtech.videoplayer.ad" />
+        <package android:name="org.videolan.vlc" />
+        <package android:name="com.miui.video" />
+        <package android:name="com.android.settings" />
+        <package android:name="com.vscode.android" />
+        <package android:name="com.codeeditor" />
+        <package android:name="com.aide.ui" />
+        <package android:name="com.google.android.documentsui" />
+        <package android:name="com.android.documentsui" />
+        <package android:name="com.miui.fileexplorer" />
+        <package android:name="com.sec.android.app.myfiles" />
+        <package android:name="com.coloros.filemanager" />
+        <package android:name="com.oneplus.filemanager" />
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.yandex.yandexnavi" />
+        <package android:name="com.yandex.maps" />
+        <package android:name="com.android.vending" />
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.android.email" />
+        <package android:name="com.samsung.android.email.provider" />
+        <package android:name="com.miui.email" />
+        <package android:name="com.google.android.deskclock" />
+        <package android:name="com.android.deskclock" />
+        <package android:name="com.miui.clock" />
+        <package android:name="com.sec.android.app.clockpackage" />
+        <package android:name="com.google.android.apps.weather" />
+        <package android:name="com.sec.android.daemonapp" />
+        <package android:name="com.miui.weather2" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.instagram.android" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="org.telegram.plus" />
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.facebook.lite" />
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="com.ss.android.ugc.trill" />
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="us.zoom.videomeetings" />
+        <package android:name="com.lemon.lvoverseas" />
+        <package android:name="com.lemon.lv" />
     </queries>
 
     <application
