@@ -8,13 +8,17 @@
         android:name="android.hardware.microphone"
         android:required="false" />
 
-    <!-- Android 11+ package visibility for speech recognition and TTS engines. -->
+    <!-- Android 11+ package visibility for speech recognition, TTS engines and launcher apps. -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 

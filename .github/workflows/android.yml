@@ -57,13 +57,13 @@ jobs:
           test -f "$APK"
           cp "$APK" SWER-AI-android-debug.apk
           ls -lh SWER-AI-android-debug.apk
-          TAG=android-v1.2
+          TAG=android-v1.3
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" SWER-AI-android-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" SWER-AI-android-debug.apk \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "SWER-AI Android 1.2 (debug APK)" \
-              --notes "SWER-AI Android ilovasining 1.2-versiyasi (debug APK). Model tanlash yangilandi: gemini-3.5-flash-lite, gemini-3.5-flash va gemini-flash-latest ustuvor. Model topilmasa (HTTP 404), ilova ro'yxatdagi keyingi modelni sinaydi va ishlaganini eslab qoladi. Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
+              --title "SWER-AI Android 1.3 (debug APK)" \
+              --notes "SWER-AI Android ilovasining 1.3-versiyasi (debug APK). Gemini TTS orqali tabiiy ovoz qo'shildi (ishlamasa telefon ovozi ishlatiladi), sozlamalarda ovoz tanlovi bor. Ovozli buyruqlar qo'shildi: ilovalarni ochish (Instagram och, Telegramni och, Kamerani och) va ob-havo (Toshkentda havo qanday). Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
           fi

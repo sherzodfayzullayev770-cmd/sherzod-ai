@@ -10,6 +10,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.RadioButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -19,6 +20,8 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var apiKeyEdit: EditText
     private lateinit var modelEdit: EditText
+    private lateinit var voiceGemini: RadioButton
+    private lateinit var voicePhone: RadioButton
     private lateinit var showKeyCheck: CheckBox
     private lateinit var saveButton: TextView
     private lateinit var clearButton: TextView
@@ -31,6 +34,8 @@ class SettingsActivity : AppCompatActivity() {
 
         apiKeyEdit = findViewById(R.id.apiKeyEdit)
         modelEdit = findViewById(R.id.modelEdit)
+        voiceGemini = findViewById(R.id.voiceGemini)
+        voicePhone = findViewById(R.id.voicePhone)
         showKeyCheck = findViewById(R.id.showKeyCheck)
         saveButton = findViewById(R.id.saveButton)
         clearButton = findViewById(R.id.clearButton)
@@ -40,6 +45,11 @@ class SettingsActivity : AppCompatActivity() {
         apiKeyEdit.setText(Prefs.getApiKey(this))
         apiKeyEdit.setSelection(apiKeyEdit.text.length)
         modelEdit.setText(Prefs.getModel(this))
+        if (Prefs.getVoiceMode(this) == Prefs.VOICE_PHONE) {
+            voicePhone.isChecked = true
+        } else {
+            voiceGemini.isChecked = true
+        }
         refreshClearButton()
 
         backButton.setOnClickListener { finish() }
@@ -93,6 +103,10 @@ class SettingsActivity : AppCompatActivity() {
         }
         Prefs.setApiKey(this, key)
         Prefs.setModel(this, model)
+        Prefs.setVoiceMode(
+            this,
+            if (voicePhone.isChecked) Prefs.VOICE_PHONE else Prefs.VOICE_GEMINI
+        )
         hideKeyboard()
         Toast.makeText(this, "Kalit saqlandi ✅", Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK)
