@@ -27,14 +27,16 @@ object GeminiTts {
     private const val BASE = "https://generativelanguage.googleapis.com"
     private const val MODELS_PATH = "/v1beta/models"
     private const val OPENAI_MODELS_PATH = "/v1beta/openai/models"
-    private const val USER_AGENT = "SWER-AI-Android/1.4"
+    private const val USER_AGENT = "SWER-AI-Android/1.6"
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 60_000
     private const val MAX_TEXT_CHARS = 3500
     private const val DEFAULT_SAMPLE_RATE = 24_000
-    private const val MAX_MODEL_ATTEMPTS = 4
+    private const val MAX_MODEL_ATTEMPTS = 8
+    private const val QUOTA_COOLDOWN_MS = 5 * 60 * 1000L
 
     const val DEFAULT_VOICE = "Kore"
+    const val TTS_QUOTA_MESSAGE = "Gemini TTS kvotasi tugadi, telefon ovozi ishlatilmoqda"
     val VOICES = listOf("Kore", "Puck", "Charon", "Aoede")
 
     data class TtsAudio(
@@ -52,7 +54,11 @@ object GeminiTts {
         val description: String = ""
     )
 
-    private class TtsAttemptException(val describe: String, val fatal: Boolean) : Exception(describe)
+    private class TtsAttemptException(
+        val describe: String,
+        val fatal: Boolean,
+        val code: Int = 0
+    ) : Exception(describe)
 
     @Volatile
     private var cachedKey: String = ""
@@ -62,6 +68,37 @@ object GeminiTts {
 
     @Volatile
     private var preferBearer: Boolean = false
+
+    // TTS models that answered HTTP 429 (quota) are skipped for a few minutes
+    // so every reply does not wait on the same quota error again.
+    @Volatile
+    private var quotaKey: String = ""
+    private val quotaUntil = mutableMapOf<String, Long>()
+
+    @Synchronized
+    internal fun isCoolingDown(model: String, apiKey: String): Boolean {
+        if (apiKey != quotaKey) {
+            quotaKey = apiKey
+            quotaUntil.clear()
+            return false
+        }
+        val until = quotaUntil[model.lowercase(Locale.ROOT)] ?: return false
+        return System.currentTimeMillis() < until
+    }
+
+    @Synchronized
+    internal fun markQuota(model: String, apiKey: String) {
+        if (apiKey != quotaKey) {
+            quotaKey = apiKey
+            quotaUntil.clear()
+        }
+        quotaUntil[model.lowercase(Locale.ROOT)] = System.currentTimeMillis() + QUOTA_COOLDOWN_MS
+    }
+
+    @Synchronized
+    internal fun clearQuota(model: String, apiKey: String) {
+        if (apiKey == quotaKey) quotaUntil.remove(model.lowercase(Locale.ROOT))
+    }
 
     fun normalizeVoice(voice: String): String {
         val trimmed = voice.trim()
@@ -355,8 +392,9 @@ object GeminiTts {
     /**
      * Synthesizes speech and returns the decoded audio with the model and voice
      * that worked. The saved/remembered model is tried first; if it fails with
-     * 404/400, the other TTS models from ListModels are tried. The failure
-     * message contains the model, HTTP status code and API message.
+     * 404/400/429, the other TTS models from ListModels are tried. Models that
+     * answered 429 are skipped for a few minutes. The failure message contains
+     * the model, HTTP status code and API message.
      */
     fun synthesize(
         apiKey: String,
@@ -406,17 +444,29 @@ object GeminiTts {
         var index = 0
         var attempts = 0
         var refreshed = false
+        var cooledSkips = 0
+        var quotaHit = false
         while (index < candidates.size && attempts < MAX_MODEL_ATTEMPTS) {
             val model = candidates[index++]
             val key = model.lowercase(Locale.ROOT)
             if (!tried.add(key)) continue
+            if (isCoolingDown(model, apiKey)) {
+                cooledSkips++
+                continue
+            }
             attempts++
             try {
                 val audio = synthesizeWithModel(apiKey, model, promptText, useVoice)
                 rememberModel(apiKey, model)
+                clearQuota(model, apiKey)
                 return TtsResult(audio, model, useVoice)
             } catch (e: TtsAttemptException) {
                 errors += e.describe
+                if (e.code == 429) {
+                    // Quota is per model: try the next TTS model right away.
+                    markQuota(model, apiKey)
+                    quotaHit = true
+                }
                 if (e.fatal) break
                 if (!listed) ensureListed()
                 if (index >= candidates.size && listed && !freshList && !refreshed) {
@@ -435,6 +485,9 @@ object GeminiTts {
             }
         }
 
+        if (quotaHit || (attempts == 0 && cooledSkips > 0)) {
+            throw GeminiException(TTS_QUOTA_MESSAGE)
+        }
         if (errors.isNotEmpty()) {
             val suffix = if (errors.size > 1) " (${errors.size} model sinandi)" else ""
             throw GeminiException("Gemini TTS ishlamadi$suffix. ${errors.last()}")
@@ -509,10 +562,10 @@ object GeminiTts {
             break
         }
 
-        // 401/403 (key) and 429 (limit) stop the loop. 400/404 (model or payload)
-        // and server errors move on to the next TTS model.
-        val fatal = lastCode == 401 || lastCode == 403 || lastCode == 429
-        throw TtsAttemptException("$model: $lastReason", fatal = fatal)
+        // Only 401/403 (key) stop the loop here. 400/404 (model or payload),
+        // 429 (quota) and server errors move on to the next TTS model.
+        val fatal = lastCode == 401 || lastCode == 403
+        throw TtsAttemptException("$model: $lastReason", fatal = fatal, code = lastCode)
     }
 
     private fun shortError(body: String): String {
