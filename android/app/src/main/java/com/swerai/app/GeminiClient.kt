@@ -65,7 +65,7 @@ object GeminiClient {
     private const val OPENAI_CHAT_PATH = "/v1beta/openai/chat/completions"
     private const val OPENAI_MODELS_PATH = "/v1beta/openai/models"
     private const val GEMINI_MODELS_PATH = "/v1beta/models"
-    private const val USER_AGENT = "SWER-AI-Android/1.5"
+    private const val USER_AGENT = "SWER-AI-Android/1.6"
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 25_000
     private const val MAX_CONTEXT_MESSAGES = 10
@@ -74,15 +74,20 @@ object GeminiClient {
     private const val NETWORK_RETRY_DELAY_MS = 250L
     private const val LOG_TAG = "SWER-AI"
 
-    // Fast lite models first; heavier models are used only when the key does
-    // not list a lite model or the lite model fails.
+    // Newest flash models first (the key decides which exist), then lite
+    // models, then older flash models. Pro models are not listed here, so
+    // they are used only when no flash model is available.
     private val PREFERRED_MODELS = listOf(
-        "gemini-3.8-flash-lite",
-        "gemini-3.6-flash-lite",
-        "gemini-3.5-flash-lite",
-        "gemini-flash-lite-latest",
+        "gemini-3.8-flash",
+        "gemini-3.7-flash",
+        "gemini-3.6-flash",
         "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
         "gemini-flash-latest",
+        "gemini-3.8-flash-lite",
+        "gemini-3.7-flash-lite",
+        "gemini-3.6-flash-lite",
+        "gemini-flash-lite-latest",
         "gemini-2.5-flash-lite",
         "gemini-2.5-flash",
         "gemini-2.0-flash"
