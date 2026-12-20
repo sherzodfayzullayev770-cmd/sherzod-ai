@@ -1,4 +1,4 @@
-# SWER-AI Android ilovasi (1.5-versiya)
+# SWER-AI Android ilovasi (1.6-versiya)
 
 SWER-AI — Android uchun mahalliy ilova. Kotlin va Gradle bilan yozilgan. Android 7.0 (API 24) va undan yuqori qurilmalarda ishlaydi.
 
@@ -6,11 +6,11 @@ SWER-AI — Android uchun mahalliy ilova. Kotlin va Gradle bilan yozilgan. Andro
 
 - O'zbek tilidagi interfeys va SWER-AI brend dizayni (`#070b16`, `#0d1426`, urg'u ranglari `#6d5efc`, `#22d3ee`, `#f472b6`).
 - Gemini API orqali javoblar. Asosiy yo'l — OpenAI-mos endpoint (`/v1beta/openai/chat/completions`, `Authorization: Bearer`). Zaxira yo'l — `generateContent` (`x-goog-api-key`).
-- Model nomi qattiq yozilmagan: ilova kalitga ochiq modellar ro'yxatini olib, afzal tartibda tanlaydi (`gemini-3.8-flash-lite`, `gemini-3.6-flash-lite`, `gemini-3.5-flash-lite`, keyin boshqa flash modellar). Model topilmasa (HTTP 404 yoki "no longer available"), ilova ro'yxatdagi keyingi modelni sinaydi va ishlaganini eslab qoladi. Sozlamalarda modelni qo'lda yozish ham mumkin: u holda faqat o'sha model ishlatiladi.
-- Tezlik: suhbat uchun eng tez mos model tanlanadi (lite modellar avval, masalan `gemini-3.8-flash-lite`, `gemini-3.5-flash-lite`). Tizim prompti qisqa (taxminan 300 token), javob limiti 900 token, temperature 0.7, suhbat tarixidan oxirgi 10 xabar yuboriladi. Javob matni kelishi bilan ekranga chiqadi (jonli streaming), ovoz keyin ijro etiladi. Kutish vaqtida "yozmoqda" ko'rsatkichi turadi. Tarmoq xatosida bir marta tez qayta uriniladi. Tezlik `logcat` da `SWER-AI` tegi bilan yoziladi: model, so'rov vaqti (ms), taxminiy tokenlar.
+- Model nomi qattiq yozilmagan: ilova kalitga ochiq modellar ro'yxatini olib, afzal tartibda tanlaydi. Eng yangi flash modellari avval: `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.6-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-flash-latest`, keyin lite va eski flash modellar. Pro modellar faqat kerak bo'lganda ishlatiladi. Kalitda 3.8 bo'lmasa, ro'yxatdan pastrog'i olinadi. Model topilmasa (HTTP 404 yoki "no longer available"), ilova ro'yxatdagi keyingi modelni sinaydi va ishlaganini eslab qoladi. Sozlamalarda modelni qo'lda yozish ham mumkin: u holda faqat o'sha model ishlatiladi.
+- Tezlik: suhbat uchun eng yangi va tez flash model tanlanadi (`gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.6-flash`, ...). Tizim prompti qisqa (taxminan 300 token), javob limiti 900 token, temperature 0.7, suhbat tarixidan oxirgi 10 xabar yuboriladi. Javob matni kelishi bilan ekranga chiqadi (jonli streaming), ovoz keyin ijro etiladi. Kutish vaqtida "yozmoqda" ko'rsatkichi turadi. Tarmoq xatosida bir marta tez qayta uriniladi. Tezlik `logcat` da `SWER-AI` tegi bilan yoziladi: model, so'rov vaqti (ms), taxminiy tokenlar.
 - Ikkala yo'l ham ishlamasa, xabarda status kodi va API xabarining qisqasi ko'rsatiladi.
 - Mikrofon tugmasi Android `SpeechRecognizer` (`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`) orqali ovozni yozadi. Til `uz-UZ`; qurilma uni qo'llamasa, mavjud til ishlatiladi. Mikrofon bosilganda pulsatsiya animatsiyasi va "Tinglayapman..." holati ko'rinadi.
-- Javob tabiiy ovoz bilan o'qiladi: asosiy yo'l — Gemini TTS. Model nomi qattiq yozilmagan: ilova kalitga ochiq modellar ro'yxatini `ListModels` orqali olib, TTS (speech) modellarini tanlaydi (nomi `tts` bo'lganlar avval, so'ng yangi versiya). Agar model 404 yoki 400 qaytarsa, keyingi TTS modeli sinanadi va ishlagani eslab qolinadi. So'rov `generateContent` + `responseModalities: ["AUDIO"]` + `speechConfig` (Kore, Puck, Charon, Aoede) bilan yuboriladi. Qaytgan audio WAV (RIFF) yoki xom PCM bo'lsa ham 16-bit mono PCM ga o'girilib, `AudioTrack` orqali ijro etiladi. Gemini TTS haqiqatan ishlamasa (xato sababi bilan), ilova telefonning `TextToSpeech` ovoziga o'tadi (imkon bo'lsa `uz-UZ` ovozi, sokinroq tezlik) va xabarda qisqa sabab ko'rsatiladi. Sozlamalarda "Ovoz: Gemini / Telefon", Gemini ovozi (Kore, Puck, Charon, Aoede) tanlanadi, "Ovozni sinab ko'r" tugmasi ishlayotgan modelni yoki xato sababini (status kodi bilan) ko'rsatadi. Yangi xabar yuborilsa, eski ovoz to'xtatiladi. Yuqoridagi dinamik tugmasi ovozli o'qishni yoqadi/o'chiradi.
+- Javob tabiiy ovoz bilan o'qiladi: asosiy yo'l — Gemini TTS. Model nomi qattiq yozilmagan: ilova kalitga ochiq modellar ro'yxatini `ListModels` orqali olib, TTS (speech) modellarini tanlaydi (nomi `tts` bo'lganlar avval, so'ng yangi versiya). Agar model 404 yoki 400 qaytarsa, keyingi TTS modeli sinanadi va ishlagani eslab qolinadi. HTTP 429 (kvota) bo'lsa ham darhol keyingi TTS modeli sinanadi; kvota olgan model bir necha daqiqa o'tkazib yuboriladi, vaqti o'tgach yana sinanadi. Hamma TTS modeli ishlamasa, ilova telefon ovoziga o'tadi va qisqa xabar ko'rsatadi: "Gemini TTS kvotasi tugadi, telefon ovozi ishlatilmoqda". So'rov `generateContent` + `responseModalities: ["AUDIO"]` + `speechConfig` (Kore, Puck, Charon, Aoede) bilan yuboriladi. Qaytgan audio WAV (RIFF) yoki xom PCM bo'lsa ham 16-bit mono PCM ga o'girilib, `AudioTrack` orqali ijro etiladi. Gemini TTS haqiqatan ishlamasa (xato sababi bilan), ilova telefonning `TextToSpeech` ovoziga o'tadi (imkon bo'lsa `uz-UZ` ovozi, sokinroq tezlik) va xabarda qisqa sabab ko'rsatiladi. Sozlamalarda "Ovoz: Gemini / Telefon", Gemini ovozi (Kore, Puck, Charon, Aoede) tanlanadi, "Ovozni sinab ko'r" tugmasi ishlayotgan modelni yoki xato sababini (status kodi bilan) ko'rsatadi. Yangi xabar yuborilsa, eski ovoz to'xtatiladi. Yuqoridagi dinamik tugmasi ovozli o'qishni yoqadi/o'chiradi.
 - Suhbat tarixi sessiya davomida xotirada saqlanadi. `＋` tugmasi yangi suhbat boshlaydi.
 - Gemini API kaliti faqat telefonda, ilovaning shaxsiy `SharedPreferences` xotirasida saqlanadi. Kalit kodga yozilmagan va boshqa serverga yuborilmaydi.
 - Ovozli buyruqlar (Gemini suhbatiga yuborilmasdan, darhol bajariladi):
@@ -26,7 +26,7 @@ Eng oson yo'l — GitHub Releases:
 
 1. Repo sahifasini oching: <https://github.com/sherzodfayzullayev770-cmd/sherzod-ai>
 2. O'ng tomondagi **Releases** bo'limiga o'ting.
-3. **SWER-AI Android 1.5 (debug APK)** nomli relizni oching (eski 1.0–1.4 relizlari ham saqlanadi).
+3. **SWER-AI Android 1.6 (debug APK)** nomli relizni oching (eski 1.0–1.5 relizlari ham saqlanadi).
 4. **Assets** bo'limidan `SWER-AI-android-debug.apk` faylini yuklab oling.
 
 Zaxira yo'l — Actions artefakti:
@@ -39,7 +39,7 @@ Actions workflow `.github/workflows/android.yml` faylida:
 
 - `android/**` papkasiga o'zgartirish push qilinsa (yoki workflow qo'lda ishga tushirilsa), debug APK yasaydi.
 - APK ni artifact sifatida saqlaydi (90 kun).
-- APK ni GitHub Release ga qo'yadi. `android/**` o'zgarganda `android-v1.5` relizi yaratiladi yoki yangilanadi. Eski `android-v1.0` – `android-v1.4` relizlari saqlanadi.
+- APK ni GitHub Release ga qo'yadi. `android/**` o'zgarganda `android-v1.6` relizi yaratiladi yoki yangilanadi. Eski `android-v1.0` – `android-v1.5` relizlari saqlanadi.
 
 APK debug kalit bilan imzolangan. Shu sababli telefonda "Noma'lum manbalardan o'rnatish" ruxsatini yoqish kerak bo'ladi.
 

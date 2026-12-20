@@ -57,13 +57,13 @@ jobs:
           test -f "$APK"
           cp "$APK" SWER-AI-android-debug.apk
           ls -lh SWER-AI-android-debug.apk
-          TAG=android-v1.5
+          TAG=android-v1.6
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" SWER-AI-android-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" SWER-AI-android-debug.apk \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "SWER-AI Android 1.5 (debug APK)" \
-              --notes "SWER-AI Android ilovasining 1.5-versiyasi (debug APK). Javob tezligi yaxshilandi: eng tez lite model, qisqa tizim prompti, 900 token limiti, jonli matn (streaming) va «yozmoqda» ko'rsatkichi. Galereya va boshqa ilovalar o'zbekcha/ruscha sinonimlar va paket nomlari bo'yicha topiladi. Aqlli va insoniy suhbat, kod yozish, kod bloklarida nusxalash tugmasi, xabar vaqti va dizayn yangilandi. Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
+              --title "SWER-AI Android 1.6 (debug APK)" \
+              --notes "SWER-AI Android ilovasining 1.6-versiyasi (debug APK). Suhbat modeli eng yangi flash modellardan tanlanadi: gemini-3.8-flash, gemini-3.7-flash, gemini-3.6-flash, gemini-3.5-flash, gemini-3.5-flash-lite, gemini-flash-latest, keyin eskilari; pro faqat kerak bo'lsa. Kalitda model bo'lmasa, ro'yxatdan pastrog'i olinadi. Gemini TTS kvotasi (HTTP 429) tugasa, ilova darhol keyingi TTS modelini sinaydi va kvota xatosini bir necha daqiqaga eslab qoladi; hammasi ishlamasa telefon ovoziga o'tadi va qisqa xabar ko'rsatadi. Ovoz tanlash (Kore, Puck, Charon, Aoede) saqlanadi. Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
           fi
