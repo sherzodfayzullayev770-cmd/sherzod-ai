@@ -1,396 +1,381 @@
-package com.swerai.app
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_main"
+    android:orientation="vertical">
 
-import android.content.Intent
-import android.net.Uri
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.text.method.PasswordTransformationMethod
-import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.widget.CheckBox
-import android.widget.EditText
-import android.widget.ImageButton
-import android.widget.RadioButton
-import android.widget.TextView
-import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
-import java.util.Locale
-import java.util.concurrent.Executors
+    <!-- Top bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp">
 
-class SettingsActivity : AppCompatActivity() {
+        <ImageButton
+            android:id="@+id/backButton"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_round_icon"
+            android:contentDescription="Orqaga"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_back"
+            android:tint="@color/soft" />
 
-    private lateinit var apiKeyEdit: EditText
-    private lateinit var modelEdit: EditText
-    private lateinit var voiceGemini: RadioButton
-    private lateinit var voicePhone: RadioButton
-    private lateinit var voiceKore: RadioButton
-    private lateinit var voicePuck: RadioButton
-    private lateinit var voiceCharon: RadioButton
-    private lateinit var voiceAoede: RadioButton
-    private lateinit var currentVoiceText: TextView
-    private lateinit var testVoiceButton: TextView
-    private lateinit var voiceTestResult: TextView
-    private lateinit var showKeyCheck: CheckBox
-    private lateinit var saveButton: TextView
-    private lateinit var clearButton: TextView
-    private lateinit var backButton: ImageButton
-    private lateinit var openKeySiteButton: TextView
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="Sozlamalar"
+            android:textColor="@color/text"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val testExecutor = Executors.newSingleThreadExecutor()
-    private var testTts: TextToSpeech? = null
-    private var testTtsReady = false
-    private var pendingPhoneTest: String? = null
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="none">
 
-    @Volatile
-    private var testToken = 0
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="18dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="28dp">
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_settings)
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="⚡ SWER-AI"
+                android:textColor="@color/accent_2"
+                android:textSize="24sp"
+                android:textStyle="bold" />
 
-        apiKeyEdit = findViewById(R.id.apiKeyEdit)
-        modelEdit = findViewById(R.id.modelEdit)
-        voiceGemini = findViewById(R.id.voiceGemini)
-        voicePhone = findViewById(R.id.voicePhone)
-        voiceKore = findViewById(R.id.voiceKore)
-        voicePuck = findViewById(R.id.voicePuck)
-        voiceCharon = findViewById(R.id.voiceCharon)
-        voiceAoede = findViewById(R.id.voiceAoede)
-        currentVoiceText = findViewById(R.id.currentVoiceText)
-        testVoiceButton = findViewById(R.id.testVoiceButton)
-        voiceTestResult = findViewById(R.id.voiceTestResult)
-        showKeyCheck = findViewById(R.id.showKeyCheck)
-        saveButton = findViewById(R.id.saveButton)
-        clearButton = findViewById(R.id.clearButton)
-        backButton = findViewById(R.id.backButton)
-        openKeySiteButton = findViewById(R.id.openKeySiteButton)
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Android ilovasi • 1.6-versiya"
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
 
-        apiKeyEdit.setText(Prefs.getApiKey(this))
-        apiKeyEdit.setSelection(apiKeyEdit.text.length)
-        modelEdit.setText(Prefs.getModel(this))
-        if (Prefs.getVoiceMode(this) == Prefs.VOICE_PHONE) {
-            voicePhone.isChecked = true
-        } else {
-            voiceGemini.isChecked = true
-        }
-        selectVoice(GeminiTts.normalizeVoice(Prefs.getTtsVoice(this)))
-        refreshCurrentVoiceText()
-        refreshClearButton()
+            <!-- Key card -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="16dp">
 
-        backButton.setOnClickListener { finish() }
-        saveButton.setOnClickListener { saveKey() }
-        clearButton.setOnClickListener { confirmClearKey() }
-        openKeySiteButton.setOnClickListener { openKeySite() }
-        testVoiceButton.setOnClickListener { testVoice() }
-        val voiceModeListener = View.OnClickListener {
-            Prefs.setVoiceMode(
-                this,
-                if (voicePhone.isChecked) Prefs.VOICE_PHONE else Prefs.VOICE_GEMINI
-            )
-            refreshCurrentVoiceText()
-        }
-        voiceGemini.setOnClickListener(voiceModeListener)
-        voicePhone.setOnClickListener(voiceModeListener)
-        val voicePickListener = View.OnClickListener { refreshCurrentVoiceText() }
-        for (button in listOf(voiceKore, voicePuck, voiceCharon, voiceAoede)) {
-            button.setOnClickListener(voicePickListener)
-        }
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🔑 Gemini API kaliti"
+                    android:textColor="@color/text"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
 
-        apiKeyEdit.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                saveKey()
-                true
-            } else {
-                false
-            }
-        }
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="SWER-AI javoblarini Gemini modeli orqali oladi. Buning uchun o'zingizning bepul Gemini API kalitingiz kerak. Kalit faqat shu telefonda saqlanadi."
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
 
-        modelEdit.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                saveKey()
-                true
-            } else {
-                false
-            }
-        }
+                <EditText
+                    android:id="@+id/apiKeyEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_key_field"
+                    android:fontFamily="monospace"
+                    android:hint="AIza..."
+                    android:imeOptions="actionDone"
+                    android:importantForAutofill="no"
+                    android:inputType="textPassword"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textColor="@color/text"
+                    android:textColorHint="@color/muted"
+                    android:textSize="14sp" />
 
-        showKeyCheck.setOnCheckedChangeListener { _, isChecked ->
-            val selection = apiKeyEdit.selectionEnd.coerceIn(0, apiKeyEdit.text.length)
-            apiKeyEdit.transformationMethod =
-                if (isChecked) null else PasswordTransformationMethod.getInstance()
-            apiKeyEdit.setSelection(selection)
-        }
-    }
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="Model (ixtiyoriy)"
+                    android:textColor="@color/text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-    private fun saveKey() {
-        val key = apiKeyEdit.text.toString().trim()
-        if (key.isEmpty()) {
-            apiKeyEdit.error = "Gemini API kalitini kiriting"
-            apiKeyEdit.requestFocus()
-            return
-        }
-        if (key.any { it.isWhitespace() }) {
-            apiKeyEdit.error = "Kalitda bo'sh joy bo'lmasligi kerak"
-            apiKeyEdit.requestFocus()
-            return
-        }
-        val model = modelEdit.text.toString().trim()
-        if (model.any { it.isWhitespace() }) {
-            modelEdit.error = "Model nomida bo'sh joy bo'lmasligi kerak"
-            modelEdit.requestFocus()
-            return
-        }
-        Prefs.setApiKey(this, key)
-        Prefs.setModel(this, model)
-        Prefs.setVoiceMode(
-            this,
-            if (voicePhone.isChecked) Prefs.VOICE_PHONE else Prefs.VOICE_GEMINI
-        )
-        Prefs.setTtsVoice(this, selectedVoice())
-        hideKeyboard()
-        Toast.makeText(this, "Kalit saqlandi ✅", Toast.LENGTH_SHORT).show()
-        setResult(RESULT_OK)
-        finish()
-    }
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="Bo'sh qoldirsangiz, ilova kalitingizga mos flash modelni o'zi tanlaydi va ishlamasa keyingi modelni sinaydi. Muayyan model kerak bo'lsa, nomini yozing (masalan: gemini-3.5-flash-lite)."
+                    android:textColor="@color/muted"
+                    android:textSize="12sp" />
 
-    private fun confirmClearKey() {
-        if (Prefs.getApiKey(this).isEmpty()) {
-            refreshClearButton()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Kalitni o'chirish")
-            .setMessage("Gemini API kaliti telefondan o'chiriladi. Davom etamizmi?")
-            .setPositiveButton("O'chirish") { _, _ ->
-                Prefs.clearApiKey(this)
-                apiKeyEdit.setText("")
-                refreshClearButton()
-                Toast.makeText(this, "Kalit o'chirildi", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Bekor qilish", null)
-            .show()
-    }
+                <EditText
+                    android:id="@+id/modelEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_key_field"
+                    android:fontFamily="monospace"
+                    android:hint="gemini-3.5-flash-lite"
+                    android:imeOptions="actionDone"
+                    android:importantForAutofill="no"
+                    android:inputType="textNoSuggestions"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textColor="@color/text"
+                    android:textColorHint="@color/muted"
+                    android:textSize="14sp" />
 
-    private fun refreshClearButton() {
-        clearButton.visibility =
-            if (Prefs.getApiKey(this).isEmpty()) View.GONE else View.VISIBLE
-    }
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="Ovoz"
+                    android:textColor="@color/text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-    private fun openKeySite() {
-        try {
-            startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))
-            )
-        } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "Brauzer topilmadi. Manzil: aistudio.google.com/app/apikey",
-                Toast.LENGTH_LONG
-            ).show()
-        }
-    }
+                <RadioGroup
+                    android:id="@+id/voiceGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:orientation="vertical">
 
-    private fun hideKeyboard() {
-        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(apiKeyEdit.windowToken, 0)
-    }
+                    <RadioButton
+                        android:id="@+id/voiceGemini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/accent_2"
+                        android:text="Ovoz: Gemini"
+                        android:textColor="@color/text"
+                        android:textSize="14sp" />
 
-    // ----- Voice selection and voice test ---------------------------------
+                    <RadioButton
+                        android:id="@+id/voicePhone"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/accent_2"
+                        android:text="Ovoz: Telefon"
+                        android:textColor="@color/text"
+                        android:textSize="14sp" />
+                </RadioGroup>
 
-    private fun selectVoice(voice: String) {
-        when (GeminiTts.normalizeVoice(voice)) {
-            "Puck" -> voicePuck.isChecked = true
-            "Charon" -> voiceCharon.isChecked = true
-            "Aoede" -> voiceAoede.isChecked = true
-            else -> voiceKore.isChecked = true
-        }
-    }
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="Gemini ovozi tabiiyroq eshitiladi. U ishlamasa, ilova telefon ovoziga o'zi o'tadi. Gemini TTS modeli kalitingizga ochiq modellar orasidan avtomatik tanlanadi."
+                    android:textColor="@color/muted"
+                    android:textSize="12sp" />
 
-    private fun selectedVoice(): String = when {
-        voicePuck.isChecked -> "Puck"
-        voiceCharon.isChecked -> "Charon"
-        voiceAoede.isChecked -> "Aoede"
-        else -> GeminiTts.DEFAULT_VOICE
-    }
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Gemini ovozi"
+                    android:textColor="@color/text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-    private fun refreshCurrentVoiceText() {
-        val phoneMode = voicePhone.isChecked
-        val model = Prefs.getTtsModel(this)
-        currentVoiceText.text = if (phoneMode) {
-            "Hozirgi ovoz: Telefon (qurilma ovozi)"
-        } else {
-            val modelText = if (model.isBlank()) {
-                "hali aniqlanmagan — «Ovozni sinab ko'r» bosing"
-            } else {
-                model
-            }
-            "Hozirgi ovoz: Gemini • ovoz: ${selectedVoice()} • model: $modelText"
-        }
-    }
+                <RadioGroup
+                    android:id="@+id/voiceChoiceGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:orientation="vertical">
 
-    private fun resetTestButton() {
-        testVoiceButton.isEnabled = true
-        testVoiceButton.alpha = 1f
-        testVoiceButton.text = "🔊 Ovozni sinab ko'r"
-    }
+                    <RadioButton
+                        android:id="@+id/voiceKore"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/accent_2"
+                        android:text="Kore (standart)"
+                        android:textColor="@color/text"
+                        android:textSize="13sp" />
 
-    private fun cancelVoiceTest() {
-        testToken++
-        pendingPhoneTest = null
-        try {
-            testTts?.stop()
-        } catch (_: Exception) {
-            // Ignore.
-        }
-        resetTestButton()
-    }
+                    <RadioButton
+                        android:id="@+id/voicePuck"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/accent_2"
+                        android:text="Puck"
+                        android:textColor="@color/text"
+                        android:textSize="13sp" />
 
-    private fun testVoice() {
-        cancelVoiceTest()
-        val token = testToken
-        val voice = selectedVoice()
-        Prefs.setTtsVoice(this, voice)
-        val mode = if (voicePhone.isChecked) Prefs.VOICE_PHONE else Prefs.VOICE_GEMINI
-        val key = apiKeyEdit.text.toString().trim().ifEmpty { Prefs.getApiKey(this) }
-        voiceTestResult.visibility = View.VISIBLE
-        voiceTestResult.text = "⏳ Ovoz sinab ko'rilmoqda..."
-        testVoiceButton.isEnabled = false
-        testVoiceButton.alpha = 0.5f
-        testVoiceButton.text = "⏳ Sinayapman..."
-        val sample = "Salom! Men SWER-AI man. Ovozim sizga yoqadi degan umiddaman."
-        if (mode == Prefs.VOICE_PHONE) {
-            runPhoneTest(sample, token)
-            return
-        }
-        if (key.isEmpty()) {
-            voiceTestResult.text = "❌ Gemini kaliti kiritilmagan.\nAvval API kalitni kiriting yoki «Ovoz: Telefon» ni tanlang."
-            resetTestButton()
-            return
-        }
-        runGeminiTest(key, voice, sample, token)
-    }
+                    <RadioButton
+                        android:id="@+id/voiceCharon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/accent_2"
+                        android:text="Charon"
+                        android:textColor="@color/text"
+                        android:textSize="13sp" />
 
-    private fun runGeminiTest(key: String, voice: String, sample: String, token: Int) {
-        testExecutor.execute {
-            try {
-                val result = GeminiTts.synthesize(key, sample, voice, Prefs.getTtsModel(this))
-                Prefs.setTtsModel(this, result.model)
-                if (token != testToken) return@execute
-                val rate = result.audio.sampleRate
-                mainHandler.post {
-                    if (token != testToken) return@post
-                    voiceTestResult.text =
-                        "✅ Gemini ovozi ishladi.\nModel: ${result.model}\nOvoz: ${result.voice}\n" +
-                            "Format: 16-bit PCM, $rate Hz"
-                    refreshCurrentVoiceText()
-                }
-                GeminiTts.play(result.audio) { token != testToken }
-                if (token != testToken) return@execute
-                mainHandler.post { if (token == testToken) resetTestButton() }
-            } catch (e: Exception) {
-                if (token != testToken) return@execute
-                mainHandler.post {
-                    if (token != testToken) return@post
-                    val reason = (e.message ?: "noma'lum xato").replace(Regex("\\s+"), " ").trim()
-                    voiceTestResult.text =
-                        "❌ Gemini TTS ishlamadi (ovoz: $voice).\nSabab: $reason\n" +
-                            "Ilova telefon ovoziga o'tadi, lekin Gemini ovozi hozir ishlamayapti."
-                    resetTestButton()
-                }
-            }
-        }
-    }
+                    <RadioButton
+                        android:id="@+id/voiceAoede"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/accent_2"
+                        android:text="Aoede"
+                        android:textColor="@color/text"
+                        android:textSize="13sp" />
+                </RadioGroup>
 
-    private fun runPhoneTest(sample: String, token: Int) {
-        val engine = testTts
-        if (engine != null && testTtsReady) {
-            speakPhone(engine, sample, token)
-            return
-        }
-        pendingPhoneTest = sample
-        testTts = TextToSpeech(this) { status ->
-            testTtsReady = status == TextToSpeech.SUCCESS
-            val pending = pendingPhoneTest
-            pendingPhoneTest = null
-            if (testTtsReady && pending != null && token == testToken) {
-                val readyEngine = testTts
-                if (readyEngine != null) {
-                    configurePhoneVoice(readyEngine)
-                    speakPhone(readyEngine, pending, token)
-                }
-            } else if (!testTtsReady && token == testToken) {
-                voiceTestResult.text = "❌ Telefon ovozi ishlamadi (TTS xizmati topilmadi)."
-                resetTestButton()
-            }
-        }
-    }
+                <TextView
+                    android:id="@+id/currentVoiceText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="Hozirgi ovoz: Gemini"
+                    android:textColor="@color/muted"
+                    android:textSize="12sp" />
 
-    private fun configurePhoneVoice(engine: TextToSpeech) {
-        try {
-            val uzUz = Locale.forLanguageTag("uz-UZ")
-            val uz = Locale.forLanguageTag("uz")
-            val bestUz = engine.voices.orEmpty()
-                .filter { it.locale.language.equals("uz", ignoreCase = true) }
-                .sortedByDescending { voice ->
-                    (if (voice.locale == uzUz) 2 else 1) +
-                        (if (!voice.isNetworkConnectionRequired) 1 else 0)
-                }
-                .firstOrNull()
-            val selected = bestUz != null && engine.setVoice(bestUz) == TextToSpeech.SUCCESS
-            if (!selected) {
-                engine.language = when {
-                    engine.isLanguageAvailable(uzUz) >= TextToSpeech.LANG_AVAILABLE -> uzUz
-                    engine.isLanguageAvailable(uz) >= TextToSpeech.LANG_AVAILABLE -> uz
-                    else -> Locale.getDefault()
-                }
-            }
-        } catch (_: Exception) {
-            try {
-                engine.language = Locale.getDefault()
-            } catch (_: Exception) {
-                // Ignore.
-            }
-        }
-        engine.setSpeechRate(0.95f)
-        engine.setPitch(1.0f)
-    }
+                <TextView
+                    android:id="@+id/testVoiceButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_key_field"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:text="🔊 Ovozni sinab ko'r"
+                    android:textColor="@color/accent_2"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-    private fun speakPhone(engine: TextToSpeech, text: String, token: Int) {
-        var ok = false
-        try {
-            ok = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "swer-ai-test-" + System.nanoTime()) != TextToSpeech.ERROR
-            if (!ok) {
-                engine.language = Locale.getDefault()
-                ok = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "swer-ai-test2-" + System.nanoTime()) != TextToSpeech.ERROR
-            }
-        } catch (_: Exception) {
-            ok = false
-        }
-        if (token != testToken) return
-        if (ok) {
-            voiceTestResult.text = "✅ Telefon ovozi ishladi.\nOvoz: qurilmaning matnni ovozga aylantirish xizmati."
-        } else {
-            voiceTestResult.text = "❌ Telefon ovozi ishlamadi.\nTelefon sozlamalarida matnni ovozga aylantirish xizmatini tekshiring."
-        }
-        resetTestButton()
-    }
+                <TextView
+                    android:id="@+id/voiceTestResult"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="4dp"
+                    android:textColor="@color/soft"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
 
-    override fun onDestroy() {
-        cancelVoiceTest()
-        testExecutor.shutdownNow()
-        try {
-            testTts?.stop()
-            testTts?.shutdown()
-        } catch (_: Exception) {
-            // Ignore.
-        }
-        testTts = null
-        mainHandler.removeCallbacksAndMessages(null)
-        super.onDestroy()
-    }
-}
+                <CheckBox
+                    android:id="@+id/showKeyCheck"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:buttonTint="@color/accent_2"
+                    android:text="Kalitni ko'rsatish"
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/saveButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_button_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp"
+                    android:text="Kalitni saqlash"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/clearButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="4dp"
+                    android:text="Saqlangan kalitni o'chirish"
+                    android:textColor="@color/accent_3"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Help card -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Kalitni qanday olaman?"
+                    android:textColor="@color/text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="5dp"
+                    android:text="1. Brauzerda aistudio.google.com/app/apikey sahifasini oching.\n2. Google hisobingiz bilan kiring.\n3. «Create API key» tugmasini bosing.\n4. Yaratilgan kalitni nusxalab, yuqoridagi maydonga qo'ying va saqlang."
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/openKeySiteButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:text="🌐 Kalit olish sahifasini ochish"
+                    android:textColor="@color/accent_2"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:lineSpacingExtra="3dp"
+                android:text="Kalitni keyinroq ham kiritishingiz mumkin. Kalitsiz ham ilova ochiladi, lekin SWER-AI javob bera olmaydi.\n\nOvozli kiritish uchun telefonda nutqni aniqlash xizmati (masalan, Google ilovasi) bo'lishi kerak."
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
+
+        </LinearLayout>
+    </ScrollView>
+
+</LinearLayout>
