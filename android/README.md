@@ -1,4 +1,4 @@
-# SWER-AI Android ilovasi (1.2-versiya)
+# SWER-AI Android ilovasi (1.3-versiya)
 
 SWER-AI — Android uchun mahalliy ilova. Kotlin va Gradle bilan yozilgan. Android 7.0 (API 24) va undan yuqori qurilmalarda ishlaydi.
 
@@ -9,9 +9,12 @@ SWER-AI — Android uchun mahalliy ilova. Kotlin va Gradle bilan yozilgan. Andro
 - Model nomi qattiq yozilmagan: ilova kalitga ochiq modellar ro'yxatini olib, afzal tartibda tanlaydi (`gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-flash-latest`, keyin eski flash modellar). Model topilmasa (HTTP 404 yoki "no longer available"), ilova ro'yxatdagi keyingi modelni sinaydi va ishlaganini eslab qoladi. Sozlamalarda modelni qo'lda yozish ham mumkin: u holda faqat o'sha model ishlatiladi.
 - Ikkala yo'l ham ishlamasa, xabarda status kodi va API xabarining qisqasi ko'rsatiladi.
 - Mikrofon tugmasi Android `SpeechRecognizer` (`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`) orqali ovozni yozadi. Til `uz-UZ`; qurilma uni qo'llamasa, mavjud til ishlatiladi.
-- Javob Android `TextToSpeech` orqali ovoz bilan o'qiladi. O'zbek tili bo'lmasa, qurilmaning mavjud tili ishlatiladi. Yuqoridagi dinamik tugmasi ovozli o'qishni yoqadi/o'chiradi.
+- Javob tabiiy ovoz bilan o'qiladi: asosiy yo'l — Gemini TTS (`gemini-2.5-flash-preview-tts`, PCM 24 kHz audio `AudioTrack` orqali ijro etiladi). Gemini TTS ishlamasa (400/404/limit), ilova telefonning `TextToSpeech` ovoziga o'tadi (imkon bo'lsa `uz-UZ` ovozi, sokinroq tezlik). Sozlamalarda "Ovoz: Gemini / Telefon" tanlanadi. Yangi xabar yuborilsa, eski ovoz to'xtatiladi. Yuqoridagi dinamik tugmasi ovozli o'qishni yoqadi/o'chiradi.
 - Suhbat tarixi sessiya davomida xotirada saqlanadi. `＋` tugmasi yangi suhbat boshlaydi.
 - Gemini API kaliti faqat telefonda, ilovaning shaxsiy `SharedPreferences` xotirasida saqlanadi. Kalit kodga yozilmagan va boshqa serverga yuborilmaydi.
+- Ovozli buyruqlar (Gemini suhbatiga yuborilmasdan, darhol bajariladi):
+  - Ilova ochish: "Instagram och", "Telegramni och", "Kamerani och", "Sozlamalarni och". Ilova nomi bo'yicha o'rnatilgan ilovalar orasidan eng mosini topadi (kamera, sozlamalar, galereya, brauzer va hokazo o'zbekcha nomlar ham). Ilova topilmasa, "Bunday ilova topilmadi" deydi. Natija qisqa ovoz bilan aytiladi.
+  - Ob-havo: "Ob-havoni ayt", "bugun havo qanday", "Toshkentda havo qanday". Kalitsiz `wttr.in` manbasidan olinadi. Javob qisqa: harorat, holat va shamol. Shahar aytilmasa — Toshkent.
 - Xatolar o'zbekcha tushunarli xabar bilan ko'rsatiladi: noto'g'ri kalit, internet yo'q, limit tugadi va hokazo.
 
 2-versiya uchun rejalashtirilgan: Accessibility xizmati orqali ilovalarni ochish. Bu 1-versiyada yo'q.
@@ -22,7 +25,7 @@ Eng oson yo'l — GitHub Releases:
 
 1. Repo sahifasini oching: <https://github.com/sherzodfayzullayev770-cmd/sherzod-ai>
 2. O'ng tomondagi **Releases** bo'limiga o'ting.
-3. **SWER-AI Android 1.2 (debug APK)** nomli relizni oching (eski 1.0 va 1.1 relizlari ham saqlanadi).
+3. **SWER-AI Android 1.3 (debug APK)** nomli relizni oching (eski 1.0, 1.1 va 1.2 relizlari ham saqlanadi).
 4. **Assets** bo'limidan `SWER-AI-android-debug.apk` faylini yuklab oling.
 
 Zaxira yo'l — Actions artefakti:
@@ -35,7 +38,7 @@ Actions workflow `.github/workflows/android.yml` faylida:
 
 - `android/**` papkasiga o'zgartirish push qilinsa (yoki workflow qo'lda ishga tushirilsa), debug APK yasaydi.
 - APK ni artifact sifatida saqlaydi (90 kun).
-- APK ni GitHub Release ga qo'yadi. `android/**` o'zgarganda `android-v1.2` relizi yaratiladi yoki yangilanadi. Eski `android-v1.0` va `android-v1.1` relizlari saqlanadi.
+- APK ni GitHub Release ga qo'yadi. `android/**` o'zgarganda `android-v1.3` relizi yaratiladi yoki yangilanadi. Eski `android-v1.0`, `android-v1.1` va `android-v1.2` relizlari saqlanadi.
 
 APK debug kalit bilan imzolangan. Shu sababli telefonda "Noma'lum manbalardan o'rnatish" ruxsatini yoqish kerak bo'ladi.
 
@@ -60,6 +63,9 @@ Kalitni keyinroq ham kiritish mumkin: birinchi ekranda **Orqaga** tugmasini boss
 - **"Gemini API limiti vaqtincha tugadi..."** — bepul limit tugagan. Birozdan so'ng qayta urinib ko'ring.
 - **"AI serverga ulanib bo'lmadi..."** — internetni tekshiring. Gemini ba'zi hududlarda ishlamasligi mumkin; boshqa tarmoq yoki VPN kerak bo'lishi mumkin.
 - **"Gemini javob bera olmadi. Sabab: ..."** — xabarda haqiqiy sabab (status kodi va API matni) yozilgan. Sozlamalarda model maydonini bo'sh qoldirib qayta urinib ko'ring (ilova keyingi modelni o'zi sinaydi) yoki kalitni tekshiring. Qo'lda model yozilgan bo'lsa, u model kalitga ochiq emas bo'lishi mumkin.
+- **Ovoz chiqmasa yoki Gemini ovozi ishlamasa** — sozlamalarda ovoz "Telefon" ga o'tkaziladi. Xabarda "Ovoz chiqarib bo'lmadi" degan xato chiqsa, telefonning media ovozi yoqilganini tekshiring.
+- **Ilova buyrug'i noto'g'ri ilovani ochsa** — ilova nomini aniq ayting yoki yozing (masalan, "Kamerani och"). Ilova topilmasa, "Bunday ilova topilmadi" deydi.
+- **Ob-havo olinmasa** — internet kerak. "Internetni tekshirib, qayta urinib ko'ring" xabari chiqadi.
 - **"Bu qurilmada nutqni aniqlash xizmati mavjud emas..."** — telefonda nutqni aniqlash xizmati (odatda Google ilovasi) yo'q yoki o'chirilgan. Matn yozib yuborish mumkin.
 - **Ovoz noto'g'ri aniqlansa** — mikrofon tugmasini qayta bosing yoki matn yozing. Ba'zi telefonlarda o'zbek tili uchun nutq xizmati alohida o'rnatiladi (Google ilovasi → Sozlamalar → Ovoz → Nutq → Offline nutqni aniqlash).
 - **Ovoz chiqmasa** — telefonning media ovozi yoqilganini tekshiring. O'zbek ovozi o'rnatilmagan bo'lsa, ilova qurilmaning mavjud tili bilan o'qiydi. Android sozlamalarida (Til va kiritish → Matnni ovozga aylantirish) qo'shimcha ovoz paketlarini o'rnatish mumkin.
@@ -85,6 +91,10 @@ android/
         │   │   ├── MainActivity.kt       # chat, mikrofon, TTS
         │   │   ├── SettingsActivity.kt   # API kalit sozlamalari
         │   │   ├── GeminiClient.kt       # Gemini so'rovlari va xato xabarlari
+        │   │   ├── GeminiTts.kt          # Gemini TTS ovozi va AudioTrack
+        │   │   ├── CommandRouter.kt      # ilova ochish va ob-havo buyruqlari
+        │   │   ├── AppFinder.kt          # o'rnatilgan ilovalarni topish va ochish
+        │   │   ├── WeatherClient.kt      # wttr.in ob-havosi
         │   │   ├── ChatAdapter.kt        # suhbat ro'yxati
         │   │   ├── ChatStore.kt          # sessiya tarixi
         │   │   ├── NameDetector.kt       # ismni aniqlash (ixtiyoriy)
