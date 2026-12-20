@@ -94,6 +94,67 @@ class GeminiClientTest {
     }
 
     @Test
+    fun parsesModelIdsFromBothEndpoints() {
+        val openAi = """{"object":"list","data":[{"id":"models/gemini-2.5-flash"},{"id":"models/text-embedding-004"}]}"""
+        assertEquals(listOf("gemini-2.5-flash", "text-embedding-004"), GeminiClient.parseModelIds(openAi))
+
+        val gemini = """{"models":[{"name":"models/gemini-2.0-flash"},{"name":"models/gemini-2.5-pro"}]}"""
+        assertEquals(listOf("gemini-2.0-flash", "gemini-2.5-pro"), GeminiClient.parseModelIds(gemini))
+    }
+
+    @Test
+    fun pickModelPrefersStableFlash() {
+        val ids = listOf(
+            "gemini-2.5-pro",
+            "gemini-2.5-flash-preview-05-20",
+            "gemini-2.0-flash",
+            "text-embedding-004",
+            "gemini-embedding-001",
+            "gemini-2.5-flash-image"
+        )
+        assertEquals("gemini-2.0-flash", GeminiClient.pickModel(ids))
+        assertEquals("gemini-2.5-flash", GeminiClient.pickModel(ids + "gemini-2.5-flash"))
+        assertEquals(null, GeminiClient.pickModel(listOf("text-embedding-004")))
+    }
+
+    @Test
+    fun openAiPayloadUsesBearerStyleMessages() {
+        val history = listOf(
+            ChatMessage(ChatStore.ROLE_USER, "Salom"),
+            ChatMessage(ChatStore.ROLE_MODEL, "Xatolik", isError = true),
+            ChatMessage(ChatStore.ROLE_MODEL, "Assalomu alaykum!")
+        )
+        val payload = GeminiClient.buildOpenAiPayload("gemini-2.5-flash", "System prompt", history)
+        assertEquals("gemini-2.5-flash", payload.getString("model"))
+        val messages = payload.getJSONArray("messages")
+        assertEquals(3, messages.length())
+        assertEquals("system", messages.getJSONObject(0).getString("role"))
+        assertEquals("assistant", messages.getJSONObject(2).getString("role"))
+        assertEquals(2048, payload.getInt("max_tokens"))
+    }
+
+    @Test
+    fun parsesOpenAiSuccess() {
+        val body = """{"choices":[{"message":{"role":"assistant","content":"Salom, Sherzod!"},"finish_reason":"stop"}]}"""
+        assertEquals("Salom, Sherzod!", GeminiClient.parseOpenAiSuccess(body))
+    }
+
+    @Test
+    fun bothFailedMessageShowsStatusAndApiReason() {
+        val primary = AttemptError(
+            "OpenAI chat", 404,
+            """{"error":{"code":404,"message":"models/gemini-2.5-flash is not found","status":"NOT_FOUND"}}"""
+        )
+        val fallback = AttemptError(
+            "generateContent", 404,
+            """{"error":{"code":404,"message":"models/gemini-2.5-flash is not found","status":"NOT_FOUND"}}"""
+        )
+        val message = GeminiClient.buildFailureMessage(primary, fallback)
+        assertTrue(message.contains("HTTP 404"))
+        assertTrue(message.contains("is not found"))
+    }
+
+    @Test
     fun nameDetectorFindsUzbekPhrases() {
         assertEquals("Sherzod", NameDetector.detect("Mening ismim Sherzod", false))
         assertEquals("Dilshod", NameDetector.detect("Men Dilshodman", false))
