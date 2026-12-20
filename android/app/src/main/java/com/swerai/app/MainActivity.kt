@@ -447,7 +447,12 @@ class MainActivity : AppCompatActivity() {
 
         executor.execute {
             try {
-                val reply = GeminiClient.generate(apiKey, systemPrompt, history)
+                val reply = GeminiClient.generate(
+                    apiKey,
+                    systemPrompt,
+                    history,
+                    Prefs.getModel(this@MainActivity)
+                )
                 mainHandler.post {
                     if (isFinishing || isDestroyed) return@post
                     if (requestId != activeRequestId) return@post
