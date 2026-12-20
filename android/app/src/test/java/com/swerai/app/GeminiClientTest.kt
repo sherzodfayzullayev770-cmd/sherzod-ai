@@ -130,8 +130,8 @@ class GeminiClientTest {
         val picked = GeminiClient.pickModels(ids)
         assertEquals(
             listOf(
-                "gemini-3.5-flash-lite",
                 "gemini-3.5-flash",
+                "gemini-3.5-flash-lite",
                 "gemini-flash-latest",
                 "gemini-2.5-flash",
                 "gemini-2.0-flash"
@@ -154,7 +154,7 @@ class GeminiClientTest {
         )
         assertTrue(error.isModelProblem())
         assertEquals(
-            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
             GeminiClient.pickModel(
                 listOf("gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash")
             )
@@ -194,20 +194,46 @@ class GeminiClientTest {
     }
 
     @Test
-    fun fastestLiteModelIsPreferred() {
+    fun newestFlashModelIsPreferred() {
         val ids = listOf(
             "gemini-3.8-pro",
             "gemini-3.8-flash",
-            "gemini-3.8-flash-lite",
-            "gemini-3.5-flash-lite",
+            "gemini-3.7-flash",
+            "gemini-3.6-flash",
             "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-flash-latest",
             "gemini-2.5-flash",
+            "gemini-3.1-pro-preview",
             "gemini-3.8-flash-tts"
         )
         val picked = GeminiClient.pickModels(ids)
-        assertEquals("gemini-3.8-flash-lite", picked.first())
-        assertTrue(picked.indexOf("gemini-3.5-flash-lite") < picked.indexOf("gemini-3.5-flash"))
-        assertTrue(picked.indexOf("gemini-3.8-flash-lite") < picked.indexOf("gemini-3.8-flash"))
+        assertEquals(
+            listOf(
+                "gemini-3.8-flash",
+                "gemini-3.7-flash",
+                "gemini-3.6-flash",
+                "gemini-3.5-flash",
+                "gemini-3.5-flash-lite",
+                "gemini-flash-latest",
+                "gemini-2.5-flash"
+            ),
+            picked.take(7)
+        )
+        // Pro models come after flash models.
+        assertTrue(picked.indexOf("gemini-2.5-flash") < picked.indexOf("gemini-3.8-pro"))
+        // When the key does not list 3.8, the next newest flash model is used.
+        assertEquals("gemini-3.7-flash", GeminiClient.pickModels(ids - "gemini-3.8-flash").first())
+        // When 3.8 and 3.7 are missing, 3.6 is used.
+        assertEquals(
+            "gemini-3.6-flash",
+            GeminiClient.pickModels(listOf("gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite")).first()
+        )
+        // A Pro model is used only when the key lists nothing else.
+        assertEquals(
+            listOf("gemini-3.1-pro-preview"),
+            GeminiClient.pickModels(listOf("gemini-3.1-pro-preview", "gemini-embedding-001"))
+        )
     }
 
     @Test
