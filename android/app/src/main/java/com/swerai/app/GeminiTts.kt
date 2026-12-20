@@ -13,21 +13,11 @@ import java.net.URL
 import java.net.UnknownHostException
 import java.util.Locale
 
-/**
- * Natural voice through Gemini TTS.
- *
- * The TTS model is not hardcoded: every time the model is unknown, the app asks
- * the key's model list (ListModels) for speech/audio models and tries the best
- * one first. If a model answers 404/400, the next model is tried. The working
- * model is remembered. The reply audio can be WAV (with a RIFF header) or raw
- * PCM (24 kHz, mono, 16-bit); both are decoded to 16-bit mono PCM and played
- * with AudioTrack.
- */
 object GeminiTts {
     private const val BASE = "https://generativelanguage.googleapis.com"
     private const val MODELS_PATH = "/v1beta/models"
     private const val OPENAI_MODELS_PATH = "/v1beta/openai/models"
-    private const val USER_AGENT = "SWER-AI-Android/1.6"
+    private const val USER_AGENT = "SWER-AI-Android/1.7"
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 60_000
     private const val MAX_TEXT_CHARS = 3500
@@ -69,8 +59,6 @@ object GeminiTts {
     @Volatile
     private var preferBearer: Boolean = false
 
-    // TTS models that answered HTTP 429 (quota) are skipped for a few minutes
-    // so every reply does not wait on the same quota error again.
     @Volatile
     private var quotaKey: String = ""
     private val quotaUntil = mutableMapOf<String, Long>()
@@ -123,11 +111,6 @@ object GeminiTts {
     fun buildPayload(text: String, voice: String = DEFAULT_VOICE): JSONObject =
         buildPayloadForPrompt(speechPrompt(text), normalizeVoice(voice), alternate = false)
 
-    /**
-     * Builds the generateContent request. [alternate] sends the voice as
-     * `speechConfig.voiceConfig.voice` (used only when the standard
-     * `prebuiltVoiceConfig.voiceName` form is rejected with HTTP 400).
-     */
     fun buildPayloadForPrompt(
         promptText: String,
         voice: String,
@@ -159,7 +142,6 @@ object GeminiTts {
         return match.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_SAMPLE_RATE
     }
 
-    /** Returns the Base64 audio data and its MIME type from a TTS response. */
     fun parseAudioResponse(body: String): Pair<String, String>? {
         try {
             val root = JSONObject(body)
@@ -184,15 +166,11 @@ object GeminiTts {
         return null
     }
 
-    /** Returns the Base64 PCM data and its sample rate from a TTS response. */
     fun parsePcmBase64(body: String): Pair<String, Int>? {
         val parsed = parseAudioResponse(body) ?: return null
         return parsed.first to parseSampleRate(parsed.second)
     }
 
-    // ----- Model discovery -------------------------------------------------
-
-    /** Lists models from Gemini ListModels (with metadata), falling back to the OpenAI model list. */
     fun listModels(apiKey: String): List<ModelInfo> {
         val errors = mutableListOf<String>()
         var networkFailed = false
@@ -248,7 +226,6 @@ object GeminiTts {
         throw GeminiException("TTS modellari ro'yxatini olib bo'lmadi. Sabab: $reason")
     }
 
-    /** Parses both Gemini ListModels (`models`) and OpenAI (`data`) responses. */
     fun parseModels(body: String): List<ModelInfo> {
         try {
             val root = JSONObject(body)
@@ -299,12 +276,6 @@ object GeminiTts {
         }
     }
 
-    /**
-     * Picks speech (TTS) models in the order they should be tried.
-     * Speech models with "tts" in the name come first (stable before preview,
-     * non-lite before lite, newer version first), then other audio-only models.
-     * Chat, image, embedding and Live models are ignored.
-     */
     fun pickTtsModels(models: List<ModelInfo>): List<String> {
         val candidates = mutableListOf<ModelInfo>()
         for (model in models) {
@@ -387,15 +358,6 @@ object GeminiTts {
         }
     }
 
-    // ----- Synthesis -------------------------------------------------------
-
-    /**
-     * Synthesizes speech and returns the decoded audio with the model and voice
-     * that worked. The saved/remembered model is tried first; if it fails with
-     * 404/400/429, the other TTS models from ListModels are tried. Models that
-     * answered 429 are skipped for a few minutes. The failure message contains
-     * the model, HTTP status code and API message.
-     */
     fun synthesize(
         apiKey: String,
         text: String,
@@ -463,7 +425,6 @@ object GeminiTts {
             } catch (e: TtsAttemptException) {
                 errors += e.describe
                 if (e.code == 429) {
-                    // Quota is per model: try the next TTS model right away.
                     markQuota(model, apiKey)
                     quotaHit = true
                 }
@@ -479,7 +440,6 @@ object GeminiTts {
                             if (candidates.none { it.equals(m, ignoreCase = true) }) candidates.add(m)
                         }
                     } catch (_: GeminiException) {
-                        // Keep the error from the attempted models.
                     }
                 }
             }
@@ -548,12 +508,10 @@ object GeminiTts {
             lastCode = code
             lastReason = "HTTP $code — ${shortError(body)}"
 
-            // Some keys only accept Authorization: Bearer. Retry once on 401/403.
             if ((code == 401 || code == 403) && !authRetried) {
                 authRetried = true
                 continue
             }
-            // Unknown name/format of speechConfig: try the alternate voice field once.
             if (code == 400 && !formatRetried) {
                 formatRetried = true
                 payload = if (payload == standardPayload) alternatePayload else standardPayload
@@ -562,8 +520,6 @@ object GeminiTts {
             break
         }
 
-        // Only 401/403 (key) stop the loop here. 400/404 (model or payload),
-        // 429 (quota) and server errors move on to the next TTS model.
         val fatal = lastCode == 401 || lastCode == 403
         throw TtsAttemptException("$model: $lastReason", fatal = fatal, code = lastCode)
     }
@@ -633,32 +589,12 @@ object GeminiTts {
         }
     }
 
-    // ----- Audio decoding --------------------------------------------------
-
-    private fun decodeBase64(data: String): ByteArray {
-        val clean = data.trim()
-        val bytes: ByteArray? = try {
-            Base64.decode(clean, Base64.DEFAULT)
-        } catch (_: Exception) {
-            null
-        }
-        if (bytes != null && bytes.isNotEmpty()) return bytes
-        val urlSafe: ByteArray? = try {
-            Base64.decode(clean, Base64.URL_SAFE)
-        } catch (_: Exception) {
-            null
-        }
-        if (urlSafe != null && urlSafe.isNotEmpty()) return urlSafe
-        throw GeminiException("Gemini ovozi noto'g'ri formatda (base64)")
-    }
-
     fun decodeAudio(base64: String, mimeType: String): TtsAudio {
         val bytes = decodeBase64(base64)
         if (bytes.isEmpty()) throw GeminiException("Gemini ovozi bo'sh javob qaytardi")
         return decodeAudioBytes(bytes, mimeType)
     }
 
-    /** Decodes WAV (RIFF) or raw PCM/μ-law/A-law bytes to 16-bit mono PCM. */
     fun decodeAudioBytes(bytes: ByteArray, mimeType: String): TtsAudio {
         if (bytes.isEmpty()) throw GeminiException("Gemini ovozi bo'sh javob qaytardi")
         if (bytes.size >= 12 && matchAscii(bytes, 0, "RIFF") && matchAscii(bytes, 8, "WAVE")) {
@@ -817,9 +753,6 @@ object GeminiTts {
         return out
     }
 
-    // ----- Playback --------------------------------------------------------
-
-    /** Plays 16-bit mono PCM audio on the calling thread. Stops early when isCancelled() is true. */
     fun play(audio: TtsAudio, isCancelled: () -> Boolean) {
         val rate = audio.sampleRate.coerceIn(8000, 48000)
         val pcm = pcm16(audio.pcm)
@@ -877,13 +810,30 @@ object GeminiTts {
             try {
                 track.stop()
             } catch (_: Exception) {
-                // Ignore stop errors.
             }
             try {
                 track.release()
             } catch (_: Exception) {
-                // Ignore release errors.
             }
         }
     }
+
+    private fun decodeBase64(data: String): ByteArray {
+        val clean = data.trim()
+        val bytes: ByteArray? = try {
+            Base64.decode(clean, Base64.DEFAULT)
+        } catch (_: Exception) {
+            null
+        }
+        if (bytes != null && bytes.isNotEmpty()) return bytes
+        val urlSafe: ByteArray? = try {
+            Base64.decode(clean, Base64.URL_SAFE)
+        } catch (_: Exception) {
+            null
+        }
+        if (urlSafe != null && urlSafe.isNotEmpty()) return urlSafe
+        throw GeminiException("Gemini ovozi noto'g'ri formatda (base64)")
+    }
+
+    private fun decodeAudioBytes(bytes: ByteArray, mimeType: String): TtsAudio = decodeAudioBytes(bytes, mimeType)
 }
