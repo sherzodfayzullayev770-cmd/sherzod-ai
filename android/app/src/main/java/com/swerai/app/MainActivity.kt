@@ -429,11 +429,12 @@ class MainActivity : AppCompatActivity() {
         if (!ok) {
             showSpeechError(geminiError)
         } else if (geminiError != null) {
-            Toast.makeText(
-                this,
-                "Gemini ovozi ishlamadi, telefon ovozi ishlatildi. Sabab: $geminiError",
-                Toast.LENGTH_LONG
-            ).show()
+            val notice = if (geminiError == GeminiTts.TTS_QUOTA_MESSAGE) {
+                geminiError
+            } else {
+                "Gemini ovozi ishlamadi, telefon ovozi ishlatildi. Sabab: $geminiError"
+            }
+            Toast.makeText(this, notice, Toast.LENGTH_LONG).show()
         }
     }
 
