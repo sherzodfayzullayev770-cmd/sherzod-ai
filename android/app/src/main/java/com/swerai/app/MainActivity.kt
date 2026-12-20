@@ -351,20 +351,28 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val token = speechToken
+        val voice = Prefs.getTtsVoice(this)
+        val savedModel = Prefs.getTtsModel(this)
         speechExecutor.execute {
             try {
-                val audio = GeminiTts.synthesize(apiKey, clean)
+                val result = GeminiTts.synthesize(apiKey, clean, voice, savedModel)
+                Prefs.setTtsModel(this, result.model)
                 if (token != speechToken) return@execute
-                GeminiTts.play(audio) { token != speechToken }
+                GeminiTts.play(result.audio) { token != speechToken }
             } catch (e: Exception) {
                 if (token != speechToken) return@execute
                 mainHandler.post {
                     if (token != speechToken) return@post
                     if (isFinishing || isDestroyed) return@post
-                    speakWithPhone(clean, e.message ?: "Gemini ovozi ishlamadi")
+                    speakWithPhone(clean, shortReason(e.message))
                 }
             }
         }
+    }
+
+    private fun shortReason(message: String?): String {
+        val clean = (message ?: "Gemini ovozi ishlamadi").replace(Regex("\\s+"), " ").trim()
+        return if (clean.length > 160) clean.take(157) + "..." else clean
     }
 
     private fun speakWithPhone(text: String, geminiError: String?) {
@@ -374,6 +382,7 @@ class MainActivity : AppCompatActivity() {
             if (geminiError != null) showSpeechError(geminiError)
             return
         }
+        var ok = false
         try {
             val result = engine.speak(
                 text,
@@ -381,7 +390,9 @@ class MainActivity : AppCompatActivity() {
                 null,
                 "swer-ai-" + System.nanoTime()
             )
-            if (result == TextToSpeech.ERROR) {
+            if (result != TextToSpeech.ERROR) {
+                ok = true
+            } else {
                 // The Uzbek voice may be missing even if the locale is listed.
                 // Fall back to the device's current language.
                 engine.language = Locale.getDefault()
@@ -391,10 +402,19 @@ class MainActivity : AppCompatActivity() {
                     null,
                     "swer-ai-fallback-" + System.nanoTime()
                 )
-                if (second == TextToSpeech.ERROR) showSpeechError(geminiError)
+                ok = second != TextToSpeech.ERROR
             }
         } catch (_: Exception) {
+            ok = false
+        }
+        if (!ok) {
             showSpeechError(geminiError)
+        } else if (geminiError != null) {
+            Toast.makeText(
+                this,
+                "Gemini ovozi ishlamadi, telefon ovozi ishlatildi. Sabab: $geminiError",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
