@@ -126,7 +126,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:lineSpacingExtra="3dp"
-                    android:text="Bo'sh qoldirsangiz, ilova kalitingizga mos flash modelni o'zi tanlaydi. Muayyan model kerak bo'lsa, nomini yozing (masalan: gemini-2.5-flash)."
+                    android:text="Bo'sh qoldirsangiz, ilova kalitingizga mos flash modelni o'zi tanlaydi va ishlamasa keyingi modelni sinaydi. Muayyan model kerak bo'lsa, nomini yozing (masalan: gemini-3.5-flash-lite)."
                     android:textColor="@color/muted"
                     android:textSize="12sp" />
 
@@ -137,7 +137,7 @@
                     android:layout_marginTop="8dp"
                     android:background="@drawable/bg_key_field"
                     android:fontFamily="monospace"
-                    android:hint="gemini-2.5-flash"
+                    android:hint="gemini-3.5-flash-lite"
                     android:imeOptions="actionDone"
                     android:importantForAutofill="no"
                     android:inputType="textNoSuggestions"
