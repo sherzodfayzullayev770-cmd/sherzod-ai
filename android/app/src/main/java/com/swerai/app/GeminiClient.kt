@@ -14,12 +14,61 @@ import java.util.Locale
 
 class GeminiException(message: String) : Exception(message)
 
+internal class AttemptException(val error: AttemptError) : Exception()
+
+data class AttemptError(
+    val label: String,
+    val code: Int,
+    val body: String = "",
+    val mapped: String? = null,
+    val detail: String? = null
+) {
+    fun shortReason(): String {
+        if (!detail.isNullOrBlank()) return detail
+        val (message, status) = GeminiClient.extractError(body)
+        val text = message.ifBlank { status }.ifBlank { body.take(200) }
+        return text.replace(Regex("\\s+"), " ").trim().take(200)
+    }
+
+    fun describe(): String {
+        val reason = shortReason()
+        val head = if (code > 0) "$label: HTTP $code" else label
+        return if (reason.isBlank()) head else "$head — $reason"
+    }
+
+    fun isModelProblem(): Boolean {
+        if (code == 404) return true
+        val lower = "$body $detail".lowercase(Locale.ROOT)
+        return "model" in lower &&
+            ("not found" in lower || "not supported" in lower ||
+                "does not exist" in lower || "unknown name" in lower)
+    }
+
+    fun isKeyProblem(): Boolean {
+        if (code == 401 || code == 403) return true
+        return GeminiClient.looksLikeKeyProblem(body)
+    }
+
+    fun isRateProblem(): Boolean {
+        if (code == 429) return true
+        val lower = body.lowercase(Locale.ROOT)
+        return "resource_exhausted" in lower || "rate limit" in lower ||
+            "quota" in lower || "too many requests" in lower
+    }
+}
+
 object GeminiClient {
-    private const val ENDPOINT =
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+    private const val BASE = "https://generativelanguage.googleapis.com"
+    private const val OPENAI_CHAT_PATH = "/v1beta/openai/chat/completions"
+    private const val OPENAI_MODELS_PATH = "/v1beta/openai/models"
+    private const val GEMINI_MODELS_PATH = "/v1beta/models"
+    private const val USER_AGENT = "SWER-AI-Android/1.1"
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 60_000
     private const val MAX_CONTEXT_MESSAGES = 24
+
+    // Preferred fallback model name, used only inside pickModel().
+    private const val PREFERRED_FLASH_MODEL = "gemini-2.5-flash"
 
     const val INVALID_KEY_MESSAGE =
         "Gemini API kaliti noto'g'ri yoki amal qilmayapti. Sozlamalarga o'tib, kalitni tekshirib, qayta urinib ko'ring."
@@ -36,20 +85,203 @@ object GeminiClient {
     const val EMPTY_REPLY_MESSAGE =
         "Gemini bo'sh javob qaytardi. Iltimos, qayta yuboring."
 
-    fun generate(apiKey: String, systemPrompt: String, history: List<ChatMessage>): String {
-        val payload = buildPayload(systemPrompt, history).toString()
-        var connection: HttpURLConnection? = null
+    @Volatile
+    private var cachedKey: String = ""
+
+    @Volatile
+    private var cachedModel: String = ""
+
+    /**
+     * Sends a chat request. The OpenAI-compatible endpoint with a Bearer token is
+     * tried first; Gemini generateContent is the fallback. When no model is set
+     * by the user, the model list for the key is fetched and a flash model is
+     * picked automatically.
+     */
+    fun generate(
+        apiKey: String,
+        systemPrompt: String,
+        history: List<ChatMessage>,
+        preferredModel: String = ""
+    ): String {
+        val manual = preferredModel.trim().removePrefix("models/")
+        var model = if (manual.isNotEmpty()) manual else resolveModelForRequest(apiKey)
+
+        var primaryError: AttemptError? = null
         try {
-            connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                doOutput = true
-                useCaches = false
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("x-goog-api-key", apiKey)
-                setRequestProperty("User-Agent", "SWER-AI-Android/1.0")
+            return requestOpenAi(apiKey, model, systemPrompt, history)
+        } catch (e: AttemptException) {
+            primaryError = e.error
+        }
+
+        // If the model was picked automatically and is not available, refresh the
+        // list once and retry with the new pick.
+        if (manual.isEmpty() && primaryError.isModelProblem()) {
+            try {
+                val fresh = refreshModel(apiKey)
+                if (fresh != model) {
+                    model = fresh
+                    try {
+                        return requestOpenAi(apiKey, model, systemPrompt, history)
+                    } catch (e: AttemptException) {
+                        primaryError = e.error
+                    }
+                }
+            } catch (_: GeminiException) {
+                // Keep the first error; the fallback below still runs.
             }
+        }
+
+        try {
+            return requestGenerateContent(apiKey, model, systemPrompt, history)
+        } catch (e: AttemptException) {
+            throw GeminiException(buildFailureMessage(primaryError, e.error))
+        }
+    }
+
+    fun buildFailureMessage(primary: AttemptError, fallback: AttemptError): String {
+        if (primary.code == 0 && fallback.code == 0) {
+            return if (primary.mapped == TIMEOUT_MESSAGE && fallback.mapped == TIMEOUT_MESSAGE) {
+                TIMEOUT_MESSAGE
+            } else {
+                NETWORK_ERROR_MESSAGE
+            }
+        }
+        val details = "${primary.describe()}; ${fallback.describe()}"
+        if (primary.isKeyProblem() && fallback.isKeyProblem()) {
+            return "$INVALID_KEY_MESSAGE ($details)"
+        }
+        if (primary.isRateProblem() && fallback.isRateProblem()) {
+            return "$RATE_LIMIT_MESSAGE ($details)"
+        }
+        return "Gemini javob bera olmadi. Sabab: $details"
+    }
+
+    private fun resolveModelForRequest(apiKey: String): String {
+        if (apiKey == cachedKey && cachedModel.isNotEmpty()) return cachedModel
+        return refreshModel(apiKey)
+    }
+
+    private fun refreshModel(apiKey: String): String {
+        val ids = fetchModelIds(apiKey)
+        val picked = pickModel(ids)
+            ?: throw GeminiException(
+                "Kalitga mos Gemini modeli topilmadi. Mavjud modellar: " +
+                    ids.take(8).joinToString(", ").ifBlank { "ro'yxat bo'sh" }
+            )
+        cachedKey = apiKey
+        cachedModel = picked
+        return picked
+    }
+
+    private fun fetchModelIds(apiKey: String): List<String> {
+        val errors = mutableListOf<AttemptError>()
+        try {
+            return listModelsWith("OpenAI /models", "$BASE$OPENAI_MODELS_PATH", true, apiKey)
+        } catch (e: AttemptException) {
+            errors += e.error
+        }
+        try {
+            return listModelsWith("Gemini ListModels", "$BASE$GEMINI_MODELS_PATH", false, apiKey)
+        } catch (e: AttemptException) {
+            errors += e.error
+        }
+        throw GeminiException(
+            "Kalitga ochiq Gemini modellarini olib bo'lmadi. Sabab: " +
+                errors.joinToString("; ") { it.describe() }
+        )
+    }
+
+    private fun listModelsWith(
+        label: String,
+        url: String,
+        bearer: Boolean,
+        apiKey: String
+    ): List<String> {
+        try {
+            val (code, body) = getJson(url, apiKey, bearer)
+            if (code in 200..299) {
+                val ids = parseModelIds(body)
+                if (ids.isNotEmpty()) return ids
+                throw AttemptException(
+                    AttemptError(label, code, body, detail = "bo'sh model ro'yxati")
+                )
+            }
+            throw AttemptException(AttemptError(label, code, body))
+        } catch (e: SocketTimeoutException) {
+            throw AttemptException(AttemptError(label, 0, mapped = TIMEOUT_MESSAGE))
+        } catch (e: UnknownHostException) {
+            throw AttemptException(AttemptError(label, 0, mapped = NETWORK_ERROR_MESSAGE))
+        } catch (e: IOException) {
+            throw AttemptException(AttemptError(label, 0, mapped = NETWORK_ERROR_MESSAGE))
+        }
+    }
+
+    private fun requestOpenAi(
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        history: List<ChatMessage>
+    ): String {
+        val payload = buildOpenAiPayload(model, systemPrompt, history).toString()
+        return try {
+            val (code, body) = postJson("$BASE$OPENAI_CHAT_PATH", apiKey, true, payload)
+            if (code in 200..299) parseOpenAiSuccess(body)
+            else throw AttemptException(AttemptError("OpenAI chat", code, body))
+        } catch (e: AttemptException) {
+            throw e
+        } catch (e: SocketTimeoutException) {
+            throw AttemptException(AttemptError("OpenAI chat", 0, mapped = TIMEOUT_MESSAGE))
+        } catch (e: UnknownHostException) {
+            throw AttemptException(AttemptError("OpenAI chat", 0, mapped = NETWORK_ERROR_MESSAGE))
+        } catch (e: IOException) {
+            throw AttemptException(AttemptError("OpenAI chat", 0, mapped = NETWORK_ERROR_MESSAGE))
+        }
+    }
+
+    private fun requestGenerateContent(
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        history: List<ChatMessage>
+    ): String {
+        val payload = buildPayload(systemPrompt, history).toString()
+        val url = "$BASE/v1beta/models/$model:generateContent"
+        return try {
+            val (code, body) = postJson(url, apiKey, false, payload)
+            if (code in 200..299) parseSuccess(body)
+            else throw AttemptException(AttemptError("generateContent", code, body))
+        } catch (e: AttemptException) {
+            throw e
+        } catch (e: SocketTimeoutException) {
+            throw AttemptException(AttemptError("generateContent", 0, mapped = TIMEOUT_MESSAGE))
+        } catch (e: UnknownHostException) {
+            throw AttemptException(AttemptError("generateContent", 0, mapped = NETWORK_ERROR_MESSAGE))
+        } catch (e: IOException) {
+            throw AttemptException(AttemptError("generateContent", 0, mapped = NETWORK_ERROR_MESSAGE))
+        }
+    }
+
+    private fun postJson(
+        url: String,
+        apiKey: String,
+        bearer: Boolean,
+        payload: String
+    ): Pair<Int, String> {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            doOutput = true
+            useCaches = false
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            if (bearer) {
+                setRequestProperty("Authorization", "Bearer $apiKey")
+            } else {
+                setRequestProperty("x-goog-api-key", apiKey)
+            }
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        try {
             connection.outputStream.use { out ->
                 out.write(payload.toByteArray(Charsets.UTF_8))
                 out.flush()
@@ -57,33 +289,188 @@ object GeminiClient {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code in 200..299) {
-                return parseSuccess(body)
-            }
-            throw GeminiException(mapHttpError(code, body))
-        } catch (e: GeminiException) {
-            throw e
-        } catch (e: SocketTimeoutException) {
-            throw GeminiException(TIMEOUT_MESSAGE)
-        } catch (e: UnknownHostException) {
-            throw GeminiException(NETWORK_ERROR_MESSAGE)
-        } catch (e: IOException) {
-            throw GeminiException(NETWORK_ERROR_MESSAGE)
+            return code to body
         } finally {
-            connection?.disconnect()
+            connection.disconnect()
         }
     }
 
-    fun buildPayload(systemPrompt: String, history: List<ChatMessage>): JSONObject {
-        val contents = JSONArray()
-        val contextMessages = history
+    private fun getJson(url: String, apiKey: String, bearer: Boolean): Pair<Int, String> {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            useCaches = false
+            if (bearer) {
+                setRequestProperty("Authorization", "Bearer $apiKey")
+            } else {
+                setRequestProperty("x-goog-api-key", apiKey)
+            }
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        try {
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            return code to body
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun parseModelIds(body: String): List<String> {
+        try {
+            val root = JSONObject(body)
+            val result = mutableListOf<String>()
+            val data = root.optJSONArray("data")
+            if (data != null) {
+                for (i in 0 until data.length()) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val id = item.optString("id")
+                    if (id.isNotBlank()) result.add(id)
+                }
+            }
+            val models = root.optJSONArray("models")
+            if (models != null) {
+                for (i in 0 until models.length()) {
+                    val item = models.optJSONObject(i) ?: continue
+                    val name = item.optString("name")
+                    if (name.isNotBlank()) result.add(name)
+                }
+            }
+            return result
+                .map { it.trim().removePrefix("models/") }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        } catch (_: Exception) {
+            return emptyList()
+        }
+    }
+
+    fun pickModel(ids: List<String>): String? {
+        val candidates = ids
+            .map { it.trim().removePrefix("models/") }
+            .filter { it.isNotBlank() && isChatModel(it) }
+            .distinct()
+        if (candidates.isEmpty()) return null
+
+        candidates.firstOrNull { it.equals(PREFERRED_FLASH_MODEL, ignoreCase = true) }?.let { return it }
+
+        fun rank(id: String): Int {
+            val lower = id.lowercase(Locale.ROOT)
+            val unstable = unstableMarkers.any { it in lower }
+            val flash = "flash" in lower
+            return when {
+                flash && !unstable -> 0
+                flash -> 1
+                !unstable -> 2
+                else -> 3
+            }
+        }
+
+        return candidates.sortedWith(
+            compareBy<String> { rank(it) }
+                .thenByDescending { versionScore(it) }
+                .thenBy { it }
+        ).first()
+    }
+
+    private val unstableMarkers = listOf(
+        "preview", "exp", "thinking", "image", "tts", "audio", "live",
+        "native", "robotics", "computer-use", "embedding", "embed", "aqa"
+    )
+
+    private val nonChatMarkers = listOf(
+        "embedding", "embed", "aqa", "imagen", "veo", "tts", "audio",
+        "live", "native", "robotics", "computer-use", "image"
+    )
+
+    private fun isChatModel(id: String): Boolean {
+        val lower = id.lowercase(Locale.ROOT)
+        if ("gemini" !in lower) return false
+        return nonChatMarkers.none { it in lower }
+    }
+
+    private fun versionScore(id: String): Int {
+        val match = Regex("gemini-(\\d+)(?:\\.(\\d+))?", RegexOption.IGNORE_CASE).find(id) ?: return 0
+        val major = match.groupValues.getOrNull(1)?.toIntOrNull() ?: 0
+        val minor = match.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
+        return major * 100 + minor
+    }
+
+    fun buildOpenAiPayload(
+        model: String,
+        systemPrompt: String,
+        history: List<ChatMessage>
+    ): JSONObject {
+        val messages = JSONArray()
+        messages.put(JSONObject().put("role", "system").put("content", systemPrompt))
+        for (message in contextMessages(history)) {
+            val role = if (message.role == ChatStore.ROLE_MODEL) "assistant" else "user"
+            messages.put(JSONObject().put("role", role).put("content", message.text))
+        }
+        return JSONObject()
+            .put("model", model)
+            .put("messages", messages)
+            .put("temperature", 0.85)
+            .put("max_tokens", 2048)
+    }
+
+    fun parseOpenAiSuccess(body: String): String {
+        try {
+            val root = JSONObject(body)
+            val choices = root.optJSONArray("choices")
+            if (choices == null || choices.length() == 0) {
+                throw GeminiException(EMPTY_REPLY_MESSAGE)
+            }
+            val choice = choices.optJSONObject(0) ?: throw GeminiException(EMPTY_REPLY_MESSAGE)
+            val content = choice.optJSONObject("message")?.opt("content")
+            val text = when (content) {
+                is String -> content
+                is JSONArray -> {
+                    val builder = StringBuilder()
+                    for (i in 0 until content.length()) {
+                        val part = content.optJSONObject(i) ?: continue
+                        val chunk = part.optString("text", "")
+                        if (chunk.isNotEmpty()) builder.append(chunk)
+                    }
+                    builder.toString()
+                }
+                else -> ""
+            }.trim()
+
+            if (text.isEmpty()) {
+                when (choice.optString("finish_reason")) {
+                    "content_filter", "safety" ->
+                        throw GeminiException(
+                            "Javob Gemini xavfsizlik filtriga tushdi. Iltimos, savolni boshqacha yozib ko'ring."
+                        )
+                    "length" ->
+                        throw GeminiException(
+                            "Javob juda uzun bo'lib qoldi. Iltimos, savolni qisqartirib qayta yuboring."
+                        )
+                }
+                throw GeminiException(EMPTY_REPLY_MESSAGE)
+            }
+            return text
+        } catch (e: GeminiException) {
+            throw e
+        } catch (e: Exception) {
+            throw GeminiException(BAD_RESPONSE_MESSAGE)
+        }
+    }
+
+    private fun contextMessages(history: List<ChatMessage>): List<ChatMessage> =
+        history
             .filter {
                 !it.isError && it.text.isNotBlank() &&
                     (it.role == ChatStore.ROLE_USER || it.role == ChatStore.ROLE_MODEL)
             }
             .takeLast(MAX_CONTEXT_MESSAGES)
 
-        for (message in contextMessages) {
+    fun buildPayload(systemPrompt: String, history: List<ChatMessage>): JSONObject {
+        val contents = JSONArray()
+        for (message in contextMessages(history)) {
             contents.put(
                 JSONObject()
                     .put("role", message.role)
@@ -181,6 +568,15 @@ object GeminiClient {
         return body.take(300) to ""
     }
 
+    internal fun looksLikeKeyProblem(body: String): Boolean {
+        val lower = body.lowercase(Locale.ROOT)
+        return "api_key_invalid" in lower ||
+            "invalid_api_key" in lower ||
+            "unauthenticated" in lower ||
+            ("api key" in lower && ("invalid" in lower || "expired" in lower ||
+                "not valid" in lower || "valid api key" in lower))
+    }
+
     fun mapHttpError(code: Int, body: String): String {
         val (message, status) = extractError(body)
         val lower = "$message $status ${body.take(500)}".lowercase(Locale.ROOT)
@@ -205,11 +601,13 @@ object GeminiClient {
         }
 
         if (code == 404) {
-            return "Tanlangan Gemini modeli topilmadi. Iltimos, keyinroq qayta urinib ko'ring."
+            val short = message.ifBlank { status }.replace(Regex("\\s+"), " ").trim().take(160)
+            val suffix = if (short.isBlank()) "" else " Sabab: $short"
+            return "Tanlangan Gemini modeli topilmadi (HTTP 404).$suffix"
         }
 
         if (code in 500..599) {
-            return "Gemini xizmatida vaqtincha xatolik yuz berdi. Birozdan so'ng qayta urinib ko'ring."
+            return "Gemini xizmatida vaqtinchalik xatolik yuz berdi. Birozdan so'ng qayta urinib ko'ring."
         }
 
         if (code == 400) {
