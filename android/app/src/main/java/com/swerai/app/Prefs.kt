@@ -11,6 +11,7 @@ object Prefs {
     private const val K_API_KEY = "gemini_api_key"
     private const val K_TTS_ENABLED = "tts_enabled"
     private const val K_USER_NAME = "user_name"
+    private const val K_MODEL = "gemini_model"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
@@ -24,6 +25,13 @@ object Prefs {
 
     fun clearApiKey(context: Context) {
         prefs(context).edit().remove(K_API_KEY).apply()
+    }
+
+    fun getModel(context: Context): String =
+        prefs(context).getString(K_MODEL, "").orEmpty().trim()
+
+    fun setModel(context: Context, model: String) {
+        prefs(context).edit().putString(K_MODEL, model.trim()).apply()
     }
 
     fun isTtsEnabled(context: Context): Boolean =

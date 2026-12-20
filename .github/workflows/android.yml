@@ -57,13 +57,13 @@ jobs:
           test -f "$APK"
           cp "$APK" SWER-AI-android-debug.apk
           ls -lh SWER-AI-android-debug.apk
-          TAG=android-v1.0
+          TAG=android-v1.1
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" SWER-AI-android-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" SWER-AI-android-debug.apk \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "SWER-AI Android 1.0 (debug APK)" \
-              --notes "SWER-AI Android ilovasining 1-versiyasi (debug APK). Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
+              --title "SWER-AI Android 1.1 (debug APK)" \
+              --notes "SWER-AI Android ilovasining 1.1-versiyasi (debug APK). OpenAI-mos Gemini chaqiruvi, modelni avtomatik tanlash va xato sababini ko'rsatish qo'shildi. Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
           fi

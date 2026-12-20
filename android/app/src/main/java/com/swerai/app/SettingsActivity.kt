@@ -18,6 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var apiKeyEdit: EditText
+    private lateinit var modelEdit: EditText
     private lateinit var showKeyCheck: CheckBox
     private lateinit var saveButton: TextView
     private lateinit var clearButton: TextView
@@ -29,6 +30,7 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_settings)
 
         apiKeyEdit = findViewById(R.id.apiKeyEdit)
+        modelEdit = findViewById(R.id.modelEdit)
         showKeyCheck = findViewById(R.id.showKeyCheck)
         saveButton = findViewById(R.id.saveButton)
         clearButton = findViewById(R.id.clearButton)
@@ -37,6 +39,7 @@ class SettingsActivity : AppCompatActivity() {
 
         apiKeyEdit.setText(Prefs.getApiKey(this))
         apiKeyEdit.setSelection(apiKeyEdit.text.length)
+        modelEdit.setText(Prefs.getModel(this))
         refreshClearButton()
 
         backButton.setOnClickListener { finish() }
@@ -45,6 +48,15 @@ class SettingsActivity : AppCompatActivity() {
         openKeySiteButton.setOnClickListener { openKeySite() }
 
         apiKeyEdit.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                saveKey()
+                true
+            } else {
+                false
+            }
+        }
+
+        modelEdit.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 saveKey()
                 true
@@ -73,7 +85,14 @@ class SettingsActivity : AppCompatActivity() {
             apiKeyEdit.requestFocus()
             return
         }
+        val model = modelEdit.text.toString().trim()
+        if (model.any { it.isWhitespace() }) {
+            modelEdit.error = "Model nomida bo'sh joy bo'lmasligi kerak"
+            modelEdit.requestFocus()
+            return
+        }
         Prefs.setApiKey(this, key)
+        Prefs.setModel(this, model)
         hideKeyboard()
         Toast.makeText(this, "Kalit saqlandi ✅", Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK)
