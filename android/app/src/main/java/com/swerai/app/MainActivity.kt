@@ -1,6 +1,7 @@
 package com.swerai.app
 
 import android.Manifest
+import android.animation.ObjectAnimator
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -14,6 +15,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.util.Log
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -52,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var speechToken = 0
     private var keepSpeechOnPause = false
+    private var micPulse: ObjectAnimator? = null
 
     private var activeRequestId = 0
     private var isLoading = false
@@ -62,6 +65,21 @@ class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
     private var isTtsReady = false
     private var pendingSpeech: String? = null
+
+    // Typing indicator and live (streaming) reply state.
+    private var typingMessage: ChatMessage? = null
+    private var streamingUiIndex = -1
+    private var streamingStoreIndex = -1
+    private var lastStreamText = ""
+    private var pendingStreamText: String? = null
+    private var streamUpdateScheduled = false
+
+    private val streamUiRunnable = Runnable {
+        streamUpdateScheduled = false
+        val text = pendingStreamText ?: return@Runnable
+        pendingStreamText = null
+        applyStreamText(text)
+    }
 
     private val recognitionListener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
@@ -183,6 +201,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         activeRequestId++
         cancelSpeech()
+        stopMicPulse()
         executor.shutdownNow()
         speechExecutor.shutdownNow()
         mainHandler.removeCallbacksAndMessages(null)
@@ -484,6 +503,8 @@ class MainActivity : AppCompatActivity() {
         if (isListening) stopListening()
         activeRequestId++
         if (isLoading) setLoading(false)
+        removeTyping()
+        resetStreamState()
         ChatStore.clear()
         uiMessages.clear()
         adapter.notifyDataSetChanged()
@@ -497,17 +518,88 @@ class MainActivity : AppCompatActivity() {
         emptyView.visibility = if (uiMessages.isEmpty()) View.VISIBLE else View.GONE
     }
 
-    private fun appendMessage(message: ChatMessage) {
-        ChatStore.add(message)
-        uiMessages.add(message)
-        adapter.notifyItemInserted(uiMessages.size - 1)
-        updateEmptyState()
+    private fun scrollToBottom() {
         chatList.post {
             if (uiMessages.isNotEmpty()) {
                 chatList.scrollToPosition(uiMessages.size - 1)
             }
         }
     }
+
+    private fun appendMessage(message: ChatMessage) {
+        ChatStore.add(message)
+        uiMessages.add(message)
+        adapter.notifyItemInserted(uiMessages.size - 1)
+        updateEmptyState()
+        scrollToBottom()
+    }
+
+    // ----- Typing indicator and live reply --------------------------------
+
+    private fun showTyping() {
+        removeTyping()
+        val message = ChatMessage(ChatStore.ROLE_MODEL, "", isTyping = true)
+        typingMessage = message
+        uiMessages.add(message)
+        adapter.notifyItemInserted(uiMessages.size - 1)
+        updateEmptyState()
+        scrollToBottom()
+    }
+
+    private fun removeTyping() {
+        val message = typingMessage ?: return
+        val index = uiMessages.indexOf(message)
+        typingMessage = null
+        if (index >= 0) {
+            uiMessages.removeAt(index)
+            adapter.notifyItemRemoved(index)
+        }
+    }
+
+    private fun resetStreamState() {
+        mainHandler.removeCallbacks(streamUiRunnable)
+        streamUpdateScheduled = false
+        pendingStreamText = null
+        lastStreamText = ""
+        streamingUiIndex = -1
+        streamingStoreIndex = -1
+    }
+
+    private fun scheduleStreamText(full: String) {
+        val text = full.trim()
+        if (text.isEmpty() || text == lastStreamText) return
+        pendingStreamText = text
+        if (!streamUpdateScheduled) {
+            streamUpdateScheduled = true
+            mainHandler.postDelayed(streamUiRunnable, 70)
+        }
+    }
+
+    private fun applyStreamText(text: String) {
+        if (streamingUiIndex < 0) {
+            removeTyping()
+            val message = ChatMessage(ChatStore.ROLE_MODEL, text)
+            ChatStore.add(message)
+            uiMessages.add(message)
+            streamingStoreIndex = ChatStore.messages.size - 1
+            streamingUiIndex = uiMessages.size - 1
+            adapter.notifyItemInserted(streamingUiIndex)
+            updateEmptyState()
+        } else if (streamingUiIndex in uiMessages.indices) {
+            val old = uiMessages[streamingUiIndex]
+            if (old.text == text) return
+            val updated = old.copy(text = text)
+            uiMessages[streamingUiIndex] = updated
+            if (streamingStoreIndex in ChatStore.messages.indices) {
+                ChatStore.messages[streamingStoreIndex] = updated
+            }
+            adapter.notifyItemChanged(streamingUiIndex)
+        }
+        lastStreamText = text
+        scrollToBottom()
+    }
+
+    // ----- Sending messages -----------------------------------------------
 
     private fun sendMessage(raw: String) {
         val text = raw.trim()
@@ -517,6 +609,7 @@ class MainActivity : AppCompatActivity() {
         inputEdit.setText("")
         hideKeyboard()
         cancelSpeech()
+        resetStreamState()
 
         if (apiKey.isEmpty()) {
             appendMessage(ChatMessage(ChatStore.ROLE_USER, text))
@@ -535,7 +628,9 @@ class MainActivity : AppCompatActivity() {
 
         appendMessage(ChatMessage(ChatStore.ROLE_USER, text))
         setLoading(true)
+        showTyping()
         val requestId = ++activeRequestId
+        val startedAt = System.currentTimeMillis()
 
         // Simple voice commands run before the Gemini chat.
         val command = CommandRouter.parse(text)
@@ -565,7 +660,15 @@ class MainActivity : AppCompatActivity() {
                     systemPrompt,
                     history,
                     Prefs.getModel(this@MainActivity)
-                )
+                ) { full ->
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed) return@post
+                        if (requestId != activeRequestId) return@post
+                        scheduleStreamText(full)
+                    }
+                }
+                val elapsed = System.currentTimeMillis() - startedAt
+                Log.i(LOG_TAG, "chat reply ready in ${elapsed}ms (model=${GeminiClient.lastModel})")
                 mainHandler.post {
                     if (isFinishing || isDestroyed) return@post
                     if (requestId != activeRequestId) return@post
@@ -607,12 +710,40 @@ class MainActivity : AppCompatActivity() {
             }
             is CommandAction.OpenApp -> {
                 executor.execute {
-                    val app = AppFinder.find(this@MainActivity, command.query)
+                    var found = AppFinder.find(this@MainActivity, command.query)
+                    if (found == null) {
+                        // Last step: let Gemini map the spoken name to an installed app.
+                        val key = Prefs.getApiKey(this@MainActivity)
+                        if (key.isNotEmpty()) {
+                            found = try {
+                                val apps = AppFinder.installedApps(this@MainActivity)
+                                val labels = apps.map { it.label }.distinct().take(150)
+                                if (labels.isEmpty()) {
+                                    null
+                                } else {
+                                    val pick = GeminiClient.generate(
+                                        key,
+                                        GeminiClient.buildAppPickPrompt(command.query, labels),
+                                        listOf(ChatMessage(ChatStore.ROLE_USER, command.query))
+                                    )
+                                    GeminiClient.pickAppFromReply(pick, apps)
+                                }
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                    }
+                    val app = found
                     mainHandler.post {
                         if (isFinishing || isDestroyed) return@post
                         if (requestId != activeRequestId) return@post
                         if (app == null) {
-                            onReply(requestId, "Bunday ilova topilmadi.", false)
+                            onReply(
+                                requestId,
+                                "Bunday ilova topilmadi. Ilova nomini aniq ayting, masalan: " +
+                                    "«Kamerani och» yoki «Galereyani och».",
+                                false
+                            )
                             return@post
                         }
                         // Let the short confirmation finish after the app opens.
@@ -632,8 +763,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun onReply(requestId: Int, reply: String, askNameNext: Boolean) {
         if (requestId != activeRequestId) return
+        mainHandler.removeCallbacks(streamUiRunnable)
+        streamUpdateScheduled = false
+        pendingStreamText = null
+        removeTyping()
+        if (streamingUiIndex in uiMessages.indices) {
+            val old = uiMessages[streamingUiIndex]
+            val updated = old.copy(text = reply, isTyping = false)
+            uiMessages[streamingUiIndex] = updated
+            if (streamingStoreIndex in ChatStore.messages.indices) {
+                ChatStore.messages[streamingStoreIndex] = updated
+            }
+            adapter.notifyItemChanged(streamingUiIndex)
+            scrollToBottom()
+        } else {
+            appendMessage(ChatMessage(ChatStore.ROLE_MODEL, reply))
+        }
+        streamingUiIndex = -1
+        streamingStoreIndex = -1
+        lastStreamText = ""
         setLoading(false)
-        appendMessage(ChatMessage(ChatStore.ROLE_MODEL, reply))
         if (askNameNext) {
             ChatStore.awaitingName = true
         }
@@ -642,6 +791,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun onFailure(requestId: Int, message: String) {
         if (requestId != activeRequestId) return
+        mainHandler.removeCallbacks(streamUiRunnable)
+        streamUpdateScheduled = false
+        pendingStreamText = null
+        removeTyping()
+        if (streamingUiIndex in uiMessages.indices) {
+            uiMessages.removeAt(streamingUiIndex)
+            adapter.notifyItemRemoved(streamingUiIndex)
+        }
+        if (streamingStoreIndex in ChatStore.messages.indices) {
+            ChatStore.messages.removeAt(streamingStoreIndex)
+        }
+        streamingUiIndex = -1
+        streamingStoreIndex = -1
+        lastStreamText = ""
         setLoading(false)
         appendMessage(ChatMessage(ChatStore.ROLE_MODEL, "⚠️ $message", isError = true))
     }
@@ -654,7 +817,7 @@ class MainActivity : AppCompatActivity() {
         micButton.alpha = if (loading) 0.45f else 1f
         if (loading) {
             showStatus(
-                "⚡ SWER-AI o'ylayapti...",
+                "⚡ SWER-AI yozmoqda...",
                 ContextCompat.getColor(this, R.color.muted)
             )
         } else if (!isListening) {
@@ -711,6 +874,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun startMicPulse() {
+        stopMicPulse()
+        micPulse = ObjectAnimator.ofFloat(micButton, View.ALPHA, 1f, 0.4f).apply {
+            duration = 550
+            repeatCount = ObjectAnimator.INFINITE
+            repeatMode = ObjectAnimator.REVERSE
+            start()
+        }
+    }
+
+    private fun stopMicPulse() {
+        micPulse?.cancel()
+        micPulse = null
+        micButton.alpha = 1f
+    }
+
     private fun startListening() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             Toast.makeText(
@@ -746,6 +925,7 @@ class MainActivity : AppCompatActivity() {
             micButton.setImageResource(R.drawable.ic_stop)
             micButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
             micButton.contentDescription = "Ovoz yozishni to'xtatish"
+            startMicPulse()
             showStatus(
                 "🎤 Tinglayapman... gapiring",
                 ContextCompat.getColor(this, R.color.accent_2)
@@ -772,13 +952,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopListeningUi() {
         isListening = false
+        stopMicPulse()
         micButton.setBackgroundResource(R.drawable.bg_mic_button)
         micButton.setImageResource(R.drawable.ic_mic)
         micButton.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.text))
         micButton.contentDescription = "Ovoz bilan yozish"
         if (isLoading) {
             showStatus(
-                "⚡ SWER-AI o'ylayapti...",
+                "⚡ SWER-AI yozmoqda...",
                 ContextCompat.getColor(this, R.color.muted)
             )
         } else {
@@ -788,5 +969,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQUEST_RECORD_AUDIO = 1001
+        private const val LOG_TAG = "SWER-AI"
     }
 }
