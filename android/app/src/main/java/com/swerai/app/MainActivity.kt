@@ -46,7 +46,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: ChatAdapter
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val speechExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var speechToken = 0
+    private var keepSpeechOnPause = false
 
     private var activeRequestId = 0
     private var isLoading = false
@@ -151,9 +156,7 @@ class MainActivity : AppCompatActivity() {
         val pending = pendingSpeech
         if (pending != null) {
             pendingSpeech = null
-            if (Prefs.isTtsEnabled(this)) {
-                if (isTtsReady) speakNow(pending) else pendingSpeech = pending
-            }
+            if (Prefs.isTtsEnabled(this)) speak(pending)
         }
     }
 
@@ -168,12 +171,20 @@ class MainActivity : AppCompatActivity() {
             }
             stopListeningUi()
         }
-        tts?.stop()
+        if (keepSpeechOnPause) {
+            // We just opened another app after a voice command; let the short
+            // confirmation finish while that app is in front.
+            keepSpeechOnPause = false
+        } else {
+            cancelSpeech()
+        }
     }
 
     override fun onDestroy() {
         activeRequestId++
+        cancelSpeech()
         executor.shutdownNow()
+        speechExecutor.shutdownNow()
         mainHandler.removeCallbacksAndMessages(null)
         pendingSpeech = null
         try {
@@ -268,21 +279,50 @@ class MainActivity : AppCompatActivity() {
             if (status == TextToSpeech.SUCCESS && engine != null) {
                 val uzUz = Locale.forLanguageTag("uz-UZ")
                 val uz = Locale.forLanguageTag("uz")
-                when {
-                    engine.isLanguageAvailable(uzUz) >= TextToSpeech.LANG_AVAILABLE ->
-                        engine.language = uzUz
-                    engine.isLanguageAvailable(uz) >= TextToSpeech.LANG_AVAILABLE ->
-                        engine.language = uz
-                    else ->
-                        engine.language = Locale.getDefault()
+                var selected = false
+                // Prefer the best installed Uzbek voice when the device has one.
+                try {
+                    val voices = engine.voices.orEmpty()
+                    val bestUz = voices
+                        .filter { it.locale.language.equals("uz", ignoreCase = true) }
+                        .sortedByDescending { voice ->
+                            var score = 0
+                            if (voice.locale == uzUz) score += 2 else score += 1
+                            if (!voice.isNetworkConnectionRequired) score += 1
+                            score
+                        }
+                        .firstOrNull()
+                    if (bestUz != null) {
+                        try {
+                            if (engine.setVoice(bestUz) == TextToSpeech.SUCCESS) {
+                                engine.language = bestUz.locale
+                                selected = true
+                            }
+                        } catch (_: Exception) {
+                            selected = false
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Fall back to locale selection below.
                 }
-                engine.setSpeechRate(1.0f)
+                if (!selected) {
+                    when {
+                        engine.isLanguageAvailable(uzUz) >= TextToSpeech.LANG_AVAILABLE ->
+                            engine.language = uzUz
+                        engine.isLanguageAvailable(uz) >= TextToSpeech.LANG_AVAILABLE ->
+                            engine.language = uz
+                        else ->
+                            engine.language = Locale.getDefault()
+                    }
+                }
+                // Calmer, more human-like phone voice.
+                engine.setSpeechRate(0.95f)
                 engine.setPitch(1.0f)
                 isTtsReady = true
                 val pending = pendingSpeech
                 pendingSpeech = null
                 if (pending != null && Prefs.isTtsEnabled(this@MainActivity) && isResumed) {
-                    speakNow(pending)
+                    speak(pending)
                 } else if (pending != null) {
                     pendingSpeech = pending
                 }
@@ -296,35 +336,84 @@ class MainActivity : AppCompatActivity() {
         if (!Prefs.isTtsEnabled(this)) return
         val clean = cleanForSpeech(text)
         if (clean.isBlank()) return
-        if (!isResumed || !isTtsReady) {
+        cancelSpeech()
+        if (!isResumed) {
             pendingSpeech = clean
             return
         }
-        speakNow(clean)
+        if (Prefs.getVoiceMode(this) == Prefs.VOICE_PHONE) {
+            speakWithPhone(clean, null)
+            return
+        }
+        val apiKey = Prefs.getApiKey(this)
+        if (apiKey.isEmpty()) {
+            speakWithPhone(clean, null)
+            return
+        }
+        val token = speechToken
+        speechExecutor.execute {
+            try {
+                val audio = GeminiTts.synthesize(apiKey, clean)
+                if (token != speechToken) return@execute
+                GeminiTts.play(audio) { token != speechToken }
+            } catch (e: Exception) {
+                if (token != speechToken) return@execute
+                mainHandler.post {
+                    if (token != speechToken) return@post
+                    if (isFinishing || isDestroyed) return@post
+                    speakWithPhone(clean, e.message ?: "Gemini ovozi ishlamadi")
+                }
+            }
+        }
     }
 
-    private fun speakNow(text: String) {
-        val engine = tts ?: return
+    private fun speakWithPhone(text: String, geminiError: String?) {
+        val engine = tts
+        if (engine == null || !isTtsReady) {
+            pendingSpeech = text
+            if (geminiError != null) showSpeechError(geminiError)
+            return
+        }
         try {
             val result = engine.speak(
                 text,
                 TextToSpeech.QUEUE_FLUSH,
                 null,
-                "swer-ai-" + System.currentTimeMillis()
+                "swer-ai-" + System.nanoTime()
             )
             if (result == TextToSpeech.ERROR) {
                 // The Uzbek voice may be missing even if the locale is listed.
                 // Fall back to the device's current language.
                 engine.language = Locale.getDefault()
-                engine.speak(
+                val second = engine.speak(
                     text,
                     TextToSpeech.QUEUE_FLUSH,
                     null,
-                    "swer-ai-fallback-" + System.currentTimeMillis()
+                    "swer-ai-fallback-" + System.nanoTime()
                 )
+                if (second == TextToSpeech.ERROR) showSpeechError(geminiError)
             }
         } catch (_: Exception) {
-            // TTS is optional; never crash the chat because of speech output.
+            showSpeechError(geminiError)
+        }
+    }
+
+    private fun showSpeechError(reason: String?) {
+        val message = if (reason.isNullOrBlank()) {
+            "Ovoz chiqarib bo'lmadi. Sozlamalarni tekshiring."
+        } else {
+            "Ovoz chiqarib bo'lmadi: $reason"
+        }
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun cancelSpeech() {
+        speechToken++
+        pendingSpeech = null
+        try {
+            tts?.stop()
+        } catch (_: Exception) {
+            // Ignore TTS stop errors.
         }
     }
 
@@ -343,10 +432,7 @@ class MainActivity : AppCompatActivity() {
     private fun toggleTts() {
         val enabled = !Prefs.isTtsEnabled(this)
         Prefs.setTtsEnabled(this, enabled)
-        if (!enabled) {
-            pendingSpeech = null
-            tts?.stop()
-        }
+        if (!enabled) cancelSpeech()
         refreshTtsIcon()
         Toast.makeText(
             this,
@@ -383,8 +469,7 @@ class MainActivity : AppCompatActivity() {
         adapter.notifyDataSetChanged()
         updateEmptyState()
         hideStatus()
-        tts?.stop()
-        pendingSpeech = null
+        cancelSpeech()
         Toast.makeText(this, "Yangi suhbat boshlandi", Toast.LENGTH_SHORT).show()
     }
 
@@ -411,6 +496,7 @@ class MainActivity : AppCompatActivity() {
         val apiKey = Prefs.getApiKey(this)
         inputEdit.setText("")
         hideKeyboard()
+        cancelSpeech()
 
         if (apiKey.isEmpty()) {
             appendMessage(ChatMessage(ChatStore.ROLE_USER, text))
@@ -427,6 +513,17 @@ class MainActivity : AppCompatActivity() {
 
         if (isListening) stopListening()
 
+        appendMessage(ChatMessage(ChatStore.ROLE_USER, text))
+        setLoading(true)
+        val requestId = ++activeRequestId
+
+        // Simple voice commands run before the Gemini chat.
+        val command = CommandRouter.parse(text)
+        if (command != null) {
+            runCommand(requestId, command)
+            return
+        }
+
         var userName = Prefs.getUserName(this)
         if (userName.isEmpty()) {
             val detected = NameDetector.detect(text, ChatStore.awaitingName)
@@ -437,10 +534,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        appendMessage(ChatMessage(ChatStore.ROLE_USER, text))
-        setLoading(true)
-
-        val requestId = ++activeRequestId
         val history = ChatStore.messages.toList()
         val askNameNext = userName.isEmpty()
         val systemPrompt = GeminiClient.buildSystemPrompt(userName.ifEmpty { null })
@@ -469,6 +562,49 @@ class MainActivity : AppCompatActivity() {
                     if (isFinishing || isDestroyed) return@post
                     if (requestId != activeRequestId) return@post
                     onFailure(requestId, "Kutilmagan xatolik yuz berdi. Qayta urinib ko'ring.")
+                }
+            }
+        }
+    }
+
+    private fun runCommand(requestId: Int, command: CommandAction) {
+        when (command) {
+            is CommandAction.Weather -> {
+                executor.execute {
+                    val reply = try {
+                        WeatherClient.fetch(command.city)
+                    } catch (e: GeminiException) {
+                        e.message ?: WeatherClient.SERVICE_ERROR
+                    } catch (e: Exception) {
+                        WeatherClient.SERVICE_ERROR
+                    }
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed) return@post
+                        if (requestId != activeRequestId) return@post
+                        onReply(requestId, "🌤️ $reply", false)
+                    }
+                }
+            }
+            is CommandAction.OpenApp -> {
+                executor.execute {
+                    val app = AppFinder.find(this@MainActivity, command.query)
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed) return@post
+                        if (requestId != activeRequestId) return@post
+                        if (app == null) {
+                            onReply(requestId, "Bunday ilova topilmadi.", false)
+                            return@post
+                        }
+                        // Let the short confirmation finish after the app opens.
+                        keepSpeechOnPause = true
+                        val opened = AppFinder.open(this@MainActivity, app.packageName)
+                        if (opened) {
+                            onReply(requestId, "${app.label} ochildi", false)
+                        } else {
+                            keepSpeechOnPause = false
+                            onReply(requestId, "${app.label} ilovasini ochib bo'lmadi.", false)
+                        }
+                    }
                 }
             }
         }
