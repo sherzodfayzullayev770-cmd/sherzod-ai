@@ -118,6 +118,49 @@ class GeminiClientTest {
     }
 
     @Test
+    fun pickModelPrefersNewestModelsInOrder() {
+        val ids = listOf(
+            "gemini-2.5-flash",
+            "gemini-2.0-flash",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-flash-latest"
+        )
+        val picked = GeminiClient.pickModels(ids)
+        assertEquals(
+            listOf(
+                "gemini-3.5-flash-lite",
+                "gemini-3.5-flash",
+                "gemini-flash-latest",
+                "gemini-2.5-flash",
+                "gemini-2.0-flash"
+            ),
+            picked
+        )
+        // A preferred model that the key does not list is skipped.
+        val withoutLite = GeminiClient.pickModels(ids - "gemini-3.5-flash-lite")
+        assertEquals("gemini-3.5-flash", withoutLite.first())
+        // Older models still come after the preferred ones.
+        val onlyOld = GeminiClient.pickModels(listOf("gemini-2.0-flash", "gemini-2.5-pro"))
+        assertEquals(listOf("gemini-2.0-flash", "gemini-2.5-pro"), onlyOld)
+    }
+
+    @Test
+    fun modelNoLongerAvailableIsModelProblem() {
+        val error = AttemptError(
+            "OpenAI chat", 404,
+            """{"error":{"code":404,"message":"This model models/gemini-2.5-flash is no longer available to new users"}}"""
+        )
+        assertTrue(error.isModelProblem())
+        assertEquals(
+            "gemini-3.5-flash-lite",
+            GeminiClient.pickModel(
+                listOf("gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash")
+            )
+        )
+    }
+
+    @Test
     fun openAiPayloadUsesBearerStyleMessages() {
         val history = listOf(
             ChatMessage(ChatStore.ROLE_USER, "Salom"),
