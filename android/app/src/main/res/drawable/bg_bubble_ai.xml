@@ -7,7 +7,7 @@
         android:color="#2EA5B4FC" />
     <corners
         android:bottomLeftRadius="6dp"
-        android:bottomRightRadius="18dp"
-        android:topLeftRadius="18dp"
-        android:topRightRadius="18dp" />
+        android:bottomRightRadius="20dp"
+        android:topLeftRadius="20dp"
+        android:topRightRadius="20dp" />
 </shape>
