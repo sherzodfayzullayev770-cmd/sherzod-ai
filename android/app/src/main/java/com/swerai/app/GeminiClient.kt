@@ -88,7 +88,7 @@ object GeminiClient {
     private const val OPENAI_CHAT_PATH = "/v1beta/openai/chat/completions"
     private const val OPENAI_MODELS_PATH = "/v1beta/openai/models"
     private const val GEMINI_MODELS_PATH = "/v1beta/models"
-    private const val USER_AGENT = "SWER-AI-Android/1.11"
+    private const val USER_AGENT = "SWER-AI-Android/1.12"
     private const val STICKY_MODEL_TTL_MS = 3 * 60 * 1000L
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 15_000

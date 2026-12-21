@@ -17,7 +17,7 @@ object GeminiTts {
     private const val BASE = "https://generativelanguage.googleapis.com"
     private const val MODELS_PATH = "/v1beta/models"
     private const val OPENAI_MODELS_PATH = "/v1beta/openai/models"
-    private const val USER_AGENT = "SWER-AI-Android/1.11"
+    private const val USER_AGENT = "SWER-AI-Android/1.12"
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 60_000
     private const val MAX_TEXT_CHARS = 3500

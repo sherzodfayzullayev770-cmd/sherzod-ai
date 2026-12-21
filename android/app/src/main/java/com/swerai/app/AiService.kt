@@ -13,7 +13,7 @@ object AiService {
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 15_000
     private const val TOTAL_BUDGET_MS = 45_000
-    private const val USER_AGENT = "SWER-AI-Android/1.11"
+    private const val USER_AGENT = "SWER-AI-Android/1.12"
     private const val TEMPERATURE = 0.7
     private const val MAX_OUTPUT_TOKENS = 900
 
@@ -25,9 +25,46 @@ object AiService {
         Prefs.PROVIDER_OPENAI -> "gpt-4o-mini"
         Prefs.PROVIDER_DEEPSEEK -> "deepseek-chat"
         Prefs.PROVIDER_CLAUDE -> "claude-3-5-sonnet-20241022"
-        Prefs.PROVIDER_OPENROUTER -> "deepseek/deepseek-chat-v3.1:free"
-        Prefs.PROVIDER_GROQ -> "llama-3.3-70b-versatile"
+        Prefs.PROVIDER_OPENROUTER -> "openrouter/free"
+        Prefs.PROVIDER_GROQ -> "openai/gpt-oss-120b"
         else -> ""
+    }
+
+    private fun modelCandidates(provider: String, model: String): List<String> {
+        val first = model.ifBlank { defaultModel(provider) }
+        val backups: List<String> = when (provider) {
+            Prefs.PROVIDER_GROQ -> listOf(
+                "openai/gpt-oss-120b",
+                "openai/gpt-oss-20b",
+                "qwen/qwen3.8-27b"
+            )
+            Prefs.PROVIDER_OPENROUTER -> listOf(
+                "openrouter/free",
+                "z-ai/glm-5.3:free",
+                "nvidia/nemotron-3.5-super-vl:free",
+                "google/gemma-4-31b-it:free"
+            )
+            else -> emptyList()
+        }
+        return (listOf(first) + backups)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
+
+    private fun isModelProblem(e: GeminiException): Boolean {
+        val msg = e.message.orEmpty()
+        if (!msg.startsWith("HTTP 404") && !msg.startsWith("HTTP 400")) return false
+        val lower = msg.lowercase()
+        return "model" in lower && (
+            "does not exist" in lower ||
+                "not found" in lower ||
+                "model_not_found" in lower ||
+                "invalid_model" in lower ||
+                "not a valid model" in lower ||
+                "no endpoints found" in lower ||
+                "no allowed providers" in lower
+            )
     }
 
     fun generate(
@@ -42,17 +79,30 @@ object AiService {
         if (apiKey.isBlank()) throw GeminiException(missingKeyMessage(provider))
         val startedAt = System.currentTimeMillis()
         val deadline = startedAt + TOTAL_BUDGET_MS
-        val chosenModel = model.ifBlank { defaultModel(provider) }
-        currentModel = chosenModel
-        return when (provider) {
-            Prefs.PROVIDER_CLAUDE -> claudeGenerate(
-                apiKey, chosenModel, systemPrompt, history, imageBase64, deadline
-            )
-            else -> openAiCompatibleGenerate(
-                provider, apiKey, chosenModel, systemPrompt, history,
-                if (supportsVision(provider)) imageBase64 else "", onDelta, deadline
-            )
+        val candidates = if (provider == Prefs.PROVIDER_CLAUDE) {
+            listOf(model.ifBlank { defaultModel(provider) })
+        } else {
+            modelCandidates(provider, model)
         }
+        var lastError: GeminiException? = null
+        for ((index, candidate) in candidates.withIndex()) {
+            currentModel = candidate
+            try {
+                return when (provider) {
+                    Prefs.PROVIDER_CLAUDE -> claudeGenerate(
+                        apiKey, candidate, systemPrompt, history, imageBase64, deadline
+                    )
+                    else -> openAiCompatibleGenerate(
+                        provider, apiKey, candidate, systemPrompt, history,
+                        if (supportsVision(provider)) imageBase64 else "", onDelta, deadline
+                    )
+                }
+            } catch (e: GeminiException) {
+                lastError = e
+                if (index == candidates.lastIndex || !isModelProblem(e)) throw e
+            }
+        }
+        throw lastError ?: GeminiException(GeminiClient.BAD_RESPONSE_MESSAGE)
     }
 
     private fun baseUrl(provider: String): String = when (provider) {
