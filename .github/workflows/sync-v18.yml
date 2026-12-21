@@ -1,0 +1,63 @@
+name: Sync v1.8 source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync:
+    name: Put real v1.8 source into main
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download v1.8 source zip
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 --retry-delay 3 -o /tmp/v18.zip "https://filebin.net/syncv18xx/swer-ai-v18.zip"
+          ls -l /tmp/v18.zip
+          echo "210a4257d06b1baeec87aa0e6426a76c8b58e29753d00f292c94cbd7ebb80530  /tmp/v18.zip" | sha256sum -c -
+          rm -rf /tmp/x && mkdir -p /tmp/x
+          unzip -q /tmp/v18.zip -d /tmp/x
+          find /tmp/x -type f -exec ls -l {} \;
+
+      - name: Copy real files into the repo
+        run: |
+          set -euo pipefail
+          D=android/app/src/main/java/com/swerai/app
+          cp -v /tmp/x/$D/GeminiClient.kt $D/GeminiClient.kt
+          cp -v /tmp/x/$D/MainActivity.kt $D/MainActivity.kt
+          cp -v /tmp/x/$D/GeminiTts.kt $D/GeminiTts.kt
+          cp -v /tmp/x/android/app/build.gradle.kts android/app/build.gradle.kts
+          cp -v /tmp/x/android/README.md android/README.md
+          cp -v /tmp/x/.github/workflows/android.yml .github/workflows/android.yml
+          echo "placeholders left:"
+          grep -rc PLACEHOLDER $D/*.kt || true
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "SWER-AI Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no changes to commit"
+          else
+            git commit -m "fix(android): real v1.8 source files, replace PLACEHOLDER files"
+            git push origin HEAD:main
+          fi
+
+      - name: Trigger APK build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sleep 3
+          gh workflow run android.yml --repo "$GITHUB_REPOSITORY" --ref main
