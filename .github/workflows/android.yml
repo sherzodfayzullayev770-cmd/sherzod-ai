@@ -1,19 +1,28 @@
-name: Build Android APK
+name: Android Debug APK
 
 on:
   push:
-    branches: [main]
-    tags: ['android-v*']
+    branches:
+      - main
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: android-debug-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    name: Build debug APK
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -22,29 +31,39 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x android/gradlew
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Build debug APK
-        run: cd android && ./gradlew assembleDebug --no-daemon
+        working-directory: android
+        run: gradle --no-daemon assembleDebug
 
-      - name: Rename APK
-        run: mv android/app/build/outputs/apk/debug/app-debug.apk SWER-AI-android-debug.apk
-
-      - name: Create Release
-        if: startsWith(github.ref, 'refs/tags/android-v')
-        uses: softprops/action-gh-release@v2
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ github.ref_name }}
-          name: SWER-AI Android ${{ github.ref_name }}
-          files: SWER-AI-android-debug.apk
-          body: |
-            SWER-AI Android 1.8 release.
-            - Strict per-model timeouts (connect 8s, read 15s, total 45s)
-            - Fast fallback across model list on 503/429/500/502/504, timeout, broken stream
-            - Missing API key and no-network checks before request
-            - Status indicator after 3s with model name
-            - Error messages include HTTP code and model name
+          name: swer-ai-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK"
+          cp "$APK" SWER-AI-android-debug.apk
+          ls -lh SWER-AI-android-debug.apk
+          TAG=android-v1.8
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" SWER-AI-android-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" SWER-AI-android-debug.apk \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "SWER-AI Android 1.8 (debug APK)" \
+              --notes "SWER-AI Android ilovasining 1.8-versiyasi (debug APK). Javob hech qachon osilib qolmaydi: har bir model soroviga qatiy vaqt chegarasi (birinchi bayt 15s, butun sorov 45s), streaming oqimi ham taymer bilan bekor qilinadi. 503/429/500/502/504, timeout yoki uzilgan oqim bolsa darhol keyingi modelga otiladi; jami kutish 45s dan oshmaydi. Model sorovidan oldin API kalit va internet tekshiriladi. 3 soniyadan keyin status 'javob kutilmoqda...' va model nomi korsatiladi. Xato bolsa HTTP kodi va model nomi korsatiladi. 1.7 dagi model tanlash tartibi, TTS 429 fallback, ovoz tanlash, ilova ochish, ob-havo, kod bloklari va dizayn saqlanadi. Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
+          fi
