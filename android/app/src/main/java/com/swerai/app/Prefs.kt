@@ -12,10 +12,14 @@ object Prefs {
     private const val K_API_KEY_OPENAI = "openai_api_key"
     private const val K_API_KEY_DEEPSEEK = "deepseek_api_key"
     private const val K_API_KEY_CLAUDE = "claude_api_key"
+    private const val K_API_KEY_OPENROUTER = "openrouter_api_key"
+    private const val K_API_KEY_GROQ = "groq_api_key"
     private const val K_PROVIDER = "ai_provider"
     private const val K_MODEL_OPENAI = "openai_model"
     private const val K_MODEL_DEEPSEEK = "deepseek_model"
     private const val K_MODEL_CLAUDE = "claude_model"
+    private const val K_MODEL_OPENROUTER = "openrouter_model"
+    private const val K_MODEL_GROQ = "groq_model"
     private const val K_TTS_ENABLED = "tts_enabled"
     private const val K_USER_NAME = "user_name"
     private const val K_MODEL = "gemini_model"
@@ -30,18 +34,20 @@ object Prefs {
     const val PROVIDER_OPENAI = "openai"
     const val PROVIDER_DEEPSEEK = "deepseek"
     const val PROVIDER_CLAUDE = "claude"
+    const val PROVIDER_OPENROUTER = "openrouter"
+    const val PROVIDER_GROQ = "groq"
 
     fun getProvider(context: Context): String {
         val value = prefs(context).getString(K_PROVIDER, PROVIDER_GEMINI).orEmpty()
         return when (value) {
-            PROVIDER_OPENAI, PROVIDER_DEEPSEEK, PROVIDER_CLAUDE -> value
+            PROVIDER_OPENAI, PROVIDER_DEEPSEEK, PROVIDER_CLAUDE, PROVIDER_OPENROUTER, PROVIDER_GROQ -> value
             else -> PROVIDER_GEMINI
         }
     }
 
     fun setProvider(context: Context, provider: String) {
         val value = when (provider) {
-            PROVIDER_OPENAI, PROVIDER_DEEPSEEK, PROVIDER_CLAUDE -> provider
+            PROVIDER_OPENAI, PROVIDER_DEEPSEEK, PROVIDER_CLAUDE, PROVIDER_OPENROUTER, PROVIDER_GROQ -> provider
             else -> PROVIDER_GEMINI
         }
         prefs(context).edit().putString(K_PROVIDER, value).apply()
@@ -51,6 +57,8 @@ object Prefs {
         PROVIDER_OPENAI -> prefs(context).getString(K_API_KEY_OPENAI, "").orEmpty().trim()
         PROVIDER_DEEPSEEK -> prefs(context).getString(K_API_KEY_DEEPSEEK, "").orEmpty().trim()
         PROVIDER_CLAUDE -> prefs(context).getString(K_API_KEY_CLAUDE, "").orEmpty().trim()
+        PROVIDER_OPENROUTER -> prefs(context).getString(K_API_KEY_OPENROUTER, "").orEmpty().trim()
+        PROVIDER_GROQ -> prefs(context).getString(K_API_KEY_GROQ, "").orEmpty().trim()
         else -> getApiKey(context)
     }
 
@@ -60,6 +68,8 @@ object Prefs {
             PROVIDER_OPENAI -> editor.putString(K_API_KEY_OPENAI, key.trim())
             PROVIDER_DEEPSEEK -> editor.putString(K_API_KEY_DEEPSEEK, key.trim())
             PROVIDER_CLAUDE -> editor.putString(K_API_KEY_CLAUDE, key.trim())
+            PROVIDER_OPENROUTER -> editor.putString(K_API_KEY_OPENROUTER, key.trim())
+            PROVIDER_GROQ -> editor.putString(K_API_KEY_GROQ, key.trim())
             else -> editor.putString(K_API_KEY, key.trim())
         }
         editor.apply()
@@ -73,6 +83,8 @@ object Prefs {
         PROVIDER_OPENAI -> prefs(context).getString(K_MODEL_OPENAI, "").orEmpty().trim()
         PROVIDER_DEEPSEEK -> prefs(context).getString(K_MODEL_DEEPSEEK, "").orEmpty().trim()
         PROVIDER_CLAUDE -> prefs(context).getString(K_MODEL_CLAUDE, "").orEmpty().trim()
+        PROVIDER_OPENROUTER -> prefs(context).getString(K_MODEL_OPENROUTER, "").orEmpty().trim()
+        PROVIDER_GROQ -> prefs(context).getString(K_MODEL_GROQ, "").orEmpty().trim()
         else -> getModel(context)
     }
 
@@ -82,6 +94,8 @@ object Prefs {
             PROVIDER_OPENAI -> editor.putString(K_MODEL_OPENAI, model.trim())
             PROVIDER_DEEPSEEK -> editor.putString(K_MODEL_DEEPSEEK, model.trim())
             PROVIDER_CLAUDE -> editor.putString(K_MODEL_CLAUDE, model.trim())
+            PROVIDER_OPENROUTER -> editor.putString(K_MODEL_OPENROUTER, model.trim())
+            PROVIDER_GROQ -> editor.putString(K_MODEL_GROQ, model.trim())
             else -> editor.putString(K_MODEL, model.trim())
         }
         editor.apply()

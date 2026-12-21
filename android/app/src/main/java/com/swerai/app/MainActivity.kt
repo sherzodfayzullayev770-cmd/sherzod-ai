@@ -708,6 +708,8 @@ class MainActivity : AppCompatActivity() {
             Prefs.PROVIDER_OPENAI -> "OpenAI API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
             Prefs.PROVIDER_DEEPSEEK -> "DeepSeek API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
             Prefs.PROVIDER_CLAUDE -> "Claude API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
+            Prefs.PROVIDER_OPENROUTER -> "OpenRouter API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
+            Prefs.PROVIDER_GROQ -> "Groq API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
             else -> GeminiClient.MISSING_KEY_MESSAGE
         }
         if (apiKey.isEmpty()) {

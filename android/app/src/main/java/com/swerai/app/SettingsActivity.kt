@@ -27,10 +27,14 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var openaiKeyEdit: EditText
     private lateinit var deepseekKeyEdit: EditText
     private lateinit var claudeKeyEdit: EditText
+    private lateinit var openrouterKeyEdit: EditText
+    private lateinit var groqKeyEdit: EditText
     private lateinit var providerGemini: RadioButton
     private lateinit var providerOpenAi: RadioButton
     private lateinit var providerDeepSeek: RadioButton
     private lateinit var providerClaude: RadioButton
+    private lateinit var providerOpenRouter: RadioButton
+    private lateinit var providerGroq: RadioButton
     private lateinit var modelEdit: EditText
     private lateinit var voiceGemini: RadioButton
     private lateinit var voicePhone: RadioButton
@@ -64,10 +68,14 @@ class SettingsActivity : AppCompatActivity() {
         openaiKeyEdit = findViewById(R.id.openaiKeyEdit)
         deepseekKeyEdit = findViewById(R.id.deepseekKeyEdit)
         claudeKeyEdit = findViewById(R.id.claudeKeyEdit)
+        openrouterKeyEdit = findViewById(R.id.openrouterKeyEdit)
+        groqKeyEdit = findViewById(R.id.groqKeyEdit)
         providerGemini = findViewById(R.id.providerGemini)
         providerOpenAi = findViewById(R.id.providerOpenAi)
         providerDeepSeek = findViewById(R.id.providerDeepSeek)
         providerClaude = findViewById(R.id.providerClaude)
+        providerOpenRouter = findViewById(R.id.providerOpenRouter)
+        providerGroq = findViewById(R.id.providerGroq)
         modelEdit = findViewById(R.id.modelEdit)
         voiceGemini = findViewById(R.id.voiceGemini)
         voicePhone = findViewById(R.id.voicePhone)
@@ -89,11 +97,15 @@ class SettingsActivity : AppCompatActivity() {
         openaiKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_OPENAI))
         deepseekKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_DEEPSEEK))
         claudeKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_CLAUDE))
+        openrouterKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_OPENROUTER))
+        groqKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_GROQ))
         val currentProvider = Prefs.getProvider(this)
         when (currentProvider) {
             Prefs.PROVIDER_OPENAI -> providerOpenAi.isChecked = true
             Prefs.PROVIDER_DEEPSEEK -> providerDeepSeek.isChecked = true
             Prefs.PROVIDER_CLAUDE -> providerClaude.isChecked = true
+            Prefs.PROVIDER_OPENROUTER -> providerOpenRouter.isChecked = true
+            Prefs.PROVIDER_GROQ -> providerGroq.isChecked = true
             else -> providerGemini.isChecked = true
         }
         modelEdit.setText(Prefs.getModelFor(this, currentProvider))
@@ -128,7 +140,7 @@ class SettingsActivity : AppCompatActivity() {
         val providerListener = View.OnClickListener {
             modelEdit.setText(Prefs.getModelFor(this, selectedProvider()))
         }
-        for (rb in listOf(providerGemini, providerOpenAi, providerDeepSeek, providerClaude)) {
+        for (rb in listOf(providerGemini, providerOpenAi, providerDeepSeek, providerClaude, providerOpenRouter, providerGroq)) {
             rb.setOnClickListener(providerListener)
         }
 
@@ -164,6 +176,8 @@ class SettingsActivity : AppCompatActivity() {
         val openaiKey = openaiKeyEdit.text.toString().trim()
         val deepseekKey = deepseekKeyEdit.text.toString().trim()
         val claudeKey = claudeKeyEdit.text.toString().trim()
+        val openrouterKey = openrouterKeyEdit.text.toString().trim()
+        val groqKey = groqKeyEdit.text.toString().trim()
         val model = modelEdit.text.toString().trim()
         if (model.any { it.isWhitespace() }) {
             modelEdit.error = "Model nomida bo'sh joy bo'lmasligi kerak"
@@ -174,6 +188,8 @@ class SettingsActivity : AppCompatActivity() {
         Prefs.setApiKeyFor(this, Prefs.PROVIDER_OPENAI, openaiKey)
         Prefs.setApiKeyFor(this, Prefs.PROVIDER_DEEPSEEK, deepseekKey)
         Prefs.setApiKeyFor(this, Prefs.PROVIDER_CLAUDE, claudeKey)
+        Prefs.setApiKeyFor(this, Prefs.PROVIDER_OPENROUTER, openrouterKey)
+        Prefs.setApiKeyFor(this, Prefs.PROVIDER_GROQ, groqKey)
         Prefs.setProvider(this, selectedProvider)
         Prefs.setModelFor(this, selectedProvider, model)
         Prefs.setVoiceMode(
@@ -244,6 +260,8 @@ class SettingsActivity : AppCompatActivity() {
         providerOpenAi.isChecked -> Prefs.PROVIDER_OPENAI
         providerDeepSeek.isChecked -> Prefs.PROVIDER_DEEPSEEK
         providerClaude.isChecked -> Prefs.PROVIDER_CLAUDE
+        providerOpenRouter.isChecked -> Prefs.PROVIDER_OPENROUTER
+        providerGroq.isChecked -> Prefs.PROVIDER_GROQ
         else -> Prefs.PROVIDER_GEMINI
     }
 

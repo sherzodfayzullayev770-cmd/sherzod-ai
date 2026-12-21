@@ -331,6 +331,24 @@
                         android:text="Claude (Anthropic)"
                         android:textColor="@color/text"
                         android:textSize="14sp" />
+
+                    <RadioButton
+                        android:id="@+id/providerOpenRouter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/accent_2"
+                        android:text="OpenRouter (bepul modellar)"
+                        android:textColor="@color/text"
+                        android:textSize="14sp" />
+
+                    <RadioButton
+                        android:id="@+id/providerGroq"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="@color/accent_2"
+                        android:text="Groq"
+                        android:textColor="@color/text"
+                        android:textSize="14sp" />
                 </RadioGroup>
 
                 <TextView
@@ -398,6 +416,54 @@
                     android:background="@drawable/bg_key_field"
                     android:fontFamily="monospace"
                     android:hint="sk-ant-..."
+                    android:inputType="textPassword"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textColor="@color/text"
+                    android:textColorHint="@color/muted"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="OpenRouter API kaliti"
+                    android:textColor="@color/text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/openrouterKeyEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_key_field"
+                    android:fontFamily="monospace"
+                    android:hint="sk-or-..."
+                    android:inputType="textPassword"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textColor="@color/text"
+                    android:textColorHint="@color/muted"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Groq API kaliti"
+                    android:textColor="@color/text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/groqKeyEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_key_field"
+                    android:fontFamily="monospace"
+                    android:hint="gsk_..."
                     android:inputType="textPassword"
                     android:maxLines="1"
                     android:singleLine="true"

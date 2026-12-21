@@ -13,7 +13,7 @@ object AiService {
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 15_000
     private const val TOTAL_BUDGET_MS = 45_000
-    private const val USER_AGENT = "SWER-AI-Android/1.10"
+    private const val USER_AGENT = "SWER-AI-Android/1.11"
     private const val TEMPERATURE = 0.7
     private const val MAX_OUTPUT_TOKENS = 900
 
@@ -25,6 +25,8 @@ object AiService {
         Prefs.PROVIDER_OPENAI -> "gpt-4o-mini"
         Prefs.PROVIDER_DEEPSEEK -> "deepseek-chat"
         Prefs.PROVIDER_CLAUDE -> "claude-3-5-sonnet-20241022"
+        Prefs.PROVIDER_OPENROUTER -> "deepseek/deepseek-chat-v3.1:free"
+        Prefs.PROVIDER_GROQ -> "llama-3.3-70b-versatile"
         else -> ""
     }
 
@@ -47,7 +49,8 @@ object AiService {
                 apiKey, chosenModel, systemPrompt, history, imageBase64, deadline
             )
             else -> openAiCompatibleGenerate(
-                provider, apiKey, chosenModel, systemPrompt, history, imageBase64, onDelta, deadline
+                provider, apiKey, chosenModel, systemPrompt, history,
+                if (supportsVision(provider)) imageBase64 else "", onDelta, deadline
             )
         }
     }
@@ -55,6 +58,8 @@ object AiService {
     private fun baseUrl(provider: String): String = when (provider) {
         Prefs.PROVIDER_OPENAI -> "https://api.openai.com"
         Prefs.PROVIDER_DEEPSEEK -> "https://api.deepseek.com"
+        Prefs.PROVIDER_OPENROUTER -> "https://openrouter.ai/api"
+        Prefs.PROVIDER_GROQ -> "https://api.groq.com/openai"
         else -> "https://api.openai.com"
     }
 
@@ -62,6 +67,8 @@ object AiService {
         Prefs.PROVIDER_OPENAI -> "OpenAI API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
         Prefs.PROVIDER_DEEPSEEK -> "DeepSeek API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
         Prefs.PROVIDER_CLAUDE -> "Claude API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
+        Prefs.PROVIDER_OPENROUTER -> "OpenRouter API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
+        Prefs.PROVIDER_GROQ -> "Groq API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
         else -> GeminiClient.MISSING_KEY_MESSAGE
     }
 
@@ -78,7 +85,7 @@ object AiService {
         val stream = onDelta != null
         val payload = buildOpenAiPayload(model, systemPrompt, history, imageBase64, stream).toString()
         val url = baseUrl(provider) + "/v1/chat/completions"
-        val connection = openPost(url, apiKey, true, payload)
+        val connection = openPost(url, apiKey, true, payload, provider)
         try {
             val code = connection.responseCode
             if (code !in 200..299) {
@@ -317,7 +324,12 @@ object AiService {
         }
     }
 
-    private fun openPost(url: String, apiKey: String, bearer: Boolean, payload: String): HttpURLConnection {
+    private fun supportsVision(provider: String): Boolean = when (provider) {
+        Prefs.PROVIDER_OPENAI, Prefs.PROVIDER_OPENROUTER, Prefs.PROVIDER_CLAUDE -> true
+        else -> false
+    }
+
+    private fun openPost(url: String, apiKey: String, bearer: Boolean, payload: String, provider: String = ""): HttpURLConnection {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS
@@ -327,6 +339,10 @@ object AiService {
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             if (bearer) setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("User-Agent", USER_AGENT)
+            if (provider == Prefs.PROVIDER_OPENROUTER) {
+                setRequestProperty("HTTP-Referer", "https://swer-ai.app")
+                setRequestProperty("X-Title", "SWER-AI")
+            }
         }
         connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
         return connection
