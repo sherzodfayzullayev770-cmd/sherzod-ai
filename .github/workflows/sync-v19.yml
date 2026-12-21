@@ -1,0 +1,62 @@
+name: Sync v1.9 source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync:
+    name: Put v1.9 source into main
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download v1.9 source zip
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 --retry-delay 3 -o /tmp/v19.zip "https://filebin.net/swerai-v19/swer-ai-v19.zip"
+          ls -l /tmp/v19.zip
+          echo "50b3fb04bedd322b16accb35f9bd7e476ce678c93681cbbfa3702db0c57f78c6  /tmp/v19.zip" | sha256sum -c -
+          rm -rf /tmp/y && mkdir -p /tmp/y
+          unzip -q /tmp/v19.zip -d /tmp/y
+          find /tmp/y -type f -exec ls -l {} \;
+
+      - name: Copy v1.9 files into the repo
+        run: |
+          set -euo pipefail
+          cd /tmp/y
+          for f in \
+            android/README.md \
+            android/app/build.gradle.kts \
+            android/app/src/main/java/com/swerai/app/AiService.kt \
+            android/app/src/main/java/com/swerai/app/GeminiClient.kt \
+            android/app/src/main/java/com/swerai/app/GeminiTts.kt \
+            android/app/src/main/java/com/swerai/app/MainActivity.kt \
+            android/app/src/main/java/com/swerai/app/Prefs.kt \
+            android/app/src/main/java/com/swerai/app/SettingsActivity.kt \
+            android/app/src/main/res/layout/activity_main.xml \
+            android/app/src/main/res/layout/activity_settings.xml ; do
+            mkdir -p "$GITHUB_WORKSPACE/$(dirname "$f")"
+            cp -v "$f" "$GITHUB_WORKSPACE/$f"
+          done
+          grep -rc PLACEHOLDER "$GITHUB_WORKSPACE"/android/app/src/main/java/com/swerai/app/*.kt || true
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "SWER-AI Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no changes to commit"
+          else
+            git commit -m "feat(android): v1.9 images and multi-provider AI support"
+            git push origin HEAD:main
+          fi
