@@ -37,7 +37,6 @@ jobs:
           cp -v /tmp/x/$D/GeminiTts.kt $D/GeminiTts.kt
           cp -v /tmp/x/android/app/build.gradle.kts android/app/build.gradle.kts
           cp -v /tmp/x/android/README.md android/README.md
-          cp -v /tmp/x/.github/workflows/android.yml .github/workflows/android.yml
           echo "placeholders left:"
           grep -rc PLACEHOLDER $D/*.kt || true
 
@@ -53,11 +52,3 @@ jobs:
             git commit -m "fix(android): real v1.8 source files, replace PLACEHOLDER files"
             git push origin HEAD:main
           fi
-
-      - name: Trigger APK build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          sleep 3
-          gh workflow run android.yml --repo "$GITHUB_REPOSITORY" --ref main
