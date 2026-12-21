@@ -57,13 +57,13 @@ jobs:
           test -f "$APK"
           cp "$APK" SWER-AI-android-debug.apk
           ls -lh SWER-AI-android-debug.apk
-          TAG=android-v1.9
+          TAG=android-v1.10
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" SWER-AI-android-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" SWER-AI-android-debug.apk \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "SWER-AI Android 1.9 (debug APK)" \
-              --notes "SWER-AI Android ilovasining 1.9-versiyasi (debug APK). Yangi: rasm bilan savol (galereya yoki kamera, kichik korinish, siqish, AI ga yuborish, javob matn va ovozda) va bir necha AI xizmati: Gemini, OpenAI, DeepSeek, Claude. Har biriga oz kaliti Sozlamalarda kiritiladi, kalitlar faqat telefonda saqlanadi. Provayder tanlanadi, standart Gemini. 1.8 dagi qatiy vaqt chegarasi va zaxira modelga otish, TTS 429 fallback, ovoz tanlash, ilova ochish, ob-havo, kod bloklari saqlanadi. Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
+              --title "SWER-AI Android 1.10 (debug APK)" \
+              --notes "SWER-AI Android ilovasining 1.10-versiyasi (debug APK). Ovoz tuzatildi: ovoz uchun yoriqnoma endi butunlay ozbekcha, inglizcha text kabi sozlar aytilmaydi. Ovozdan oldin matn tozalanadi: kod bloklari, havolalar, markdown belgilari va emoji olib tashlanadi. Javob ozbekcha bolsa, inglizcha sozlar aralashmaydi. 1.9 dagi rasm bilan savol va Gemini/OpenAI/DeepSeek/Claude kalitlari, 1.8 dagi vaqt chegarasi va zaxira model saqlanadi. Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
           fi
