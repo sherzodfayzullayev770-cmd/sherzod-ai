@@ -1,0 +1,64 @@
+name: Sync v1.10 source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync:
+    name: Put v1.10 source into main
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download v1.10 source zip
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 --retry-delay 3 -o /tmp/v110.zip "https://filebin.net/swerai-v110/swer-ai-v110.zip"
+          ls -l /tmp/v110.zip
+          echo "077e3639b50bb6521487c5cdf7686501fa99da6dc50a51ae0142432d7becc5cd  /tmp/v110.zip" | sha256sum -c -
+          rm -rf /tmp/z && mkdir -p /tmp/z
+          unzip -q /tmp/v110.zip -d /tmp/z
+          find /tmp/z -type f -exec ls -l {} \;
+
+      - name: Copy v1.10 files into the repo
+        run: |
+          set -euo pipefail
+          cd /tmp/z
+          for f in \
+            android/README.md \
+            android/app/build.gradle.kts \
+            android/app/src/main/java/com/swerai/app/AiService.kt \
+            android/app/src/main/java/com/swerai/app/GeminiClient.kt \
+            android/app/src/main/java/com/swerai/app/GeminiTts.kt \
+            android/app/src/main/java/com/swerai/app/MainActivity.kt \
+            android/app/src/main/java/com/swerai/app/Prefs.kt \
+            android/app/src/main/java/com/swerai/app/SettingsActivity.kt \
+            android/app/src/main/res/layout/activity_main.xml \
+            android/app/src/main/res/layout/activity_settings.xml \
+            android/app/src/test/java/com/swerai/app/CommandRouterTest.kt ; do
+            mkdir -p "$GITHUB_WORKSPACE/$(dirname "$f")"
+            cp -v "$f" "$GITHUB_WORKSPACE/$f"
+          done
+          grep -rc PLACEHOLDER "$GITHUB_WORKSPACE"/android/app/src/main/java/com/swerai/app/*.kt || true
+          grep -n "ACCESS_NETWORK_STATE" "$GITHUB_WORKSPACE"/android/app/src/main/AndroidManifest.xml
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "SWER-AI Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no changes to commit"
+          else
+            git commit -m "feat(android): v1.10 Uzbek-only speech and cleaner spoken text"
+            git push origin HEAD:main
+          fi
