@@ -57,13 +57,13 @@ jobs:
           test -f "$APK"
           cp "$APK" SWER-AI-android-debug.apk
           ls -lh SWER-AI-android-debug.apk
-          TAG=android-v1.8
+          TAG=android-v1.9
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" SWER-AI-android-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" SWER-AI-android-debug.apk \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "SWER-AI Android 1.8 (debug APK)" \
-              --notes "SWER-AI Android ilovasining 1.8-versiyasi (debug APK). Javob hech qachon osilib qolmaydi: har bir model soroviga qatiy vaqt chegarasi (birinchi bayt 15s, butun sorov 45s), streaming oqimi ham taymer bilan bekor qilinadi. 503/429/500/502/504, timeout yoki uzilgan oqim bolsa darhol keyingi modelga otiladi; jami kutish 45s dan oshmaydi. Model sorovidan oldin API kalit va internet tekshiriladi. 3 soniyadan keyin status 'javob kutilmoqda...' va model nomi korsatiladi. Xato bolsa HTTP kodi va model nomi korsatiladi. 1.7 dagi model tanlash tartibi, TTS 429 fallback, ovoz tanlash, ilova ochish, ob-havo, kod bloklari va dizayn saqlanadi. Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
+              --title "SWER-AI Android 1.9 (debug APK)" \
+              --notes "SWER-AI Android ilovasining 1.9-versiyasi (debug APK). Yangi: rasm bilan savol (galereya yoki kamera, kichik korinish, siqish, AI ga yuborish, javob matn va ovozda) va bir necha AI xizmati: Gemini, OpenAI, DeepSeek, Claude. Har biriga oz kaliti Sozlamalarda kiritiladi, kalitlar faqat telefonda saqlanadi. Provayder tanlanadi, standart Gemini. 1.8 dagi qatiy vaqt chegarasi va zaxira modelga otish, TTS 429 fallback, ovoz tanlash, ilova ochish, ob-havo, kod bloklari saqlanadi. Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
           fi
