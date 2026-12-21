@@ -9,6 +9,13 @@ import android.content.Context
 object Prefs {
     private const val FILE_NAME = "swer_ai_prefs"
     private const val K_API_KEY = "gemini_api_key"
+    private const val K_API_KEY_OPENAI = "openai_api_key"
+    private const val K_API_KEY_DEEPSEEK = "deepseek_api_key"
+    private const val K_API_KEY_CLAUDE = "claude_api_key"
+    private const val K_PROVIDER = "ai_provider"
+    private const val K_MODEL_OPENAI = "openai_model"
+    private const val K_MODEL_DEEPSEEK = "deepseek_model"
+    private const val K_MODEL_CLAUDE = "claude_model"
     private const val K_TTS_ENABLED = "tts_enabled"
     private const val K_USER_NAME = "user_name"
     private const val K_MODEL = "gemini_model"
@@ -18,6 +25,67 @@ object Prefs {
 
     const val VOICE_GEMINI = "gemini"
     const val VOICE_PHONE = "phone"
+
+    const val PROVIDER_GEMINI = "gemini"
+    const val PROVIDER_OPENAI = "openai"
+    const val PROVIDER_DEEPSEEK = "deepseek"
+    const val PROVIDER_CLAUDE = "claude"
+
+    fun getProvider(context: Context): String {
+        val value = prefs(context).getString(K_PROVIDER, PROVIDER_GEMINI).orEmpty()
+        return when (value) {
+            PROVIDER_OPENAI, PROVIDER_DEEPSEEK, PROVIDER_CLAUDE -> value
+            else -> PROVIDER_GEMINI
+        }
+    }
+
+    fun setProvider(context: Context, provider: String) {
+        val value = when (provider) {
+            PROVIDER_OPENAI, PROVIDER_DEEPSEEK, PROVIDER_CLAUDE -> provider
+            else -> PROVIDER_GEMINI
+        }
+        prefs(context).edit().putString(K_PROVIDER, value).apply()
+    }
+
+    fun getApiKeyFor(context: Context, provider: String): String = when (provider) {
+        PROVIDER_OPENAI -> prefs(context).getString(K_API_KEY_OPENAI, "").orEmpty().trim()
+        PROVIDER_DEEPSEEK -> prefs(context).getString(K_API_KEY_DEEPSEEK, "").orEmpty().trim()
+        PROVIDER_CLAUDE -> prefs(context).getString(K_API_KEY_CLAUDE, "").orEmpty().trim()
+        else -> getApiKey(context)
+    }
+
+    fun setApiKeyFor(context: Context, provider: String, key: String) {
+        val editor = prefs(context).edit()
+        when (provider) {
+            PROVIDER_OPENAI -> editor.putString(K_API_KEY_OPENAI, key.trim())
+            PROVIDER_DEEPSEEK -> editor.putString(K_API_KEY_DEEPSEEK, key.trim())
+            PROVIDER_CLAUDE -> editor.putString(K_API_KEY_CLAUDE, key.trim())
+            else -> editor.putString(K_API_KEY, key.trim())
+        }
+        editor.apply()
+    }
+
+    fun clearApiKeyFor(context: Context, provider: String) {
+        setApiKeyFor(context, provider, "")
+    }
+
+    fun getModelFor(context: Context, provider: String): String = when (provider) {
+        PROVIDER_OPENAI -> prefs(context).getString(K_MODEL_OPENAI, "").orEmpty().trim()
+        PROVIDER_DEEPSEEK -> prefs(context).getString(K_MODEL_DEEPSEEK, "").orEmpty().trim()
+        PROVIDER_CLAUDE -> prefs(context).getString(K_MODEL_CLAUDE, "").orEmpty().trim()
+        else -> getModel(context)
+    }
+
+    fun setModelFor(context: Context, provider: String, model: String) {
+        val editor = prefs(context).edit()
+        when (provider) {
+            PROVIDER_OPENAI -> editor.putString(K_MODEL_OPENAI, model.trim())
+            PROVIDER_DEEPSEEK -> editor.putString(K_MODEL_DEEPSEEK, model.trim())
+            PROVIDER_CLAUDE -> editor.putString(K_MODEL_CLAUDE, model.trim())
+            else -> editor.putString(K_MODEL, model.trim())
+        }
+        editor.apply()
+    }
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)

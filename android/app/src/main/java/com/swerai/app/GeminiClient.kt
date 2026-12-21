@@ -88,7 +88,7 @@ object GeminiClient {
     private const val OPENAI_CHAT_PATH = "/v1beta/openai/chat/completions"
     private const val OPENAI_MODELS_PATH = "/v1beta/openai/models"
     private const val GEMINI_MODELS_PATH = "/v1beta/models"
-    private const val USER_AGENT = "SWER-AI-Android/1.8"
+    private const val USER_AGENT = "SWER-AI-Android/1.9"
     private const val STICKY_MODEL_TTL_MS = 3 * 60 * 1000L
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 15_000
@@ -175,6 +175,7 @@ object GeminiClient {
         systemPrompt: String,
         history: List<ChatMessage>,
         preferredModel: String = "",
+        imageBase64: String = "",
         onDelta: ((String) -> Unit)? = null
     ): String {
         if (apiKey.isBlank()) throw GeminiException(MISSING_KEY_MESSAGE)
@@ -199,7 +200,7 @@ object GeminiClient {
             val usedStreaming = streamCallback() != null
             val attempt = attemptModel(
                 apiKey, manual, systemPrompt, history,
-                streamCallback(), false
+                imageBase64, streamCallback(), false
             )
             val reply = attempt.reply
             if (reply != null) {
@@ -247,7 +248,7 @@ object GeminiClient {
                 val usedStreaming = streamCallback() != null
                 val attempt = attemptModel(
                     apiKey, model, systemPrompt, history,
-                    streamCallback(),
+                    imageBase64, streamCallback(),
                     skipGenerateOnModelProblem = !isLast
                 )
                 val reply = attempt.reply
@@ -297,6 +298,7 @@ object GeminiClient {
         model: String,
         systemPrompt: String,
         history: List<ChatMessage>,
+        imageBase64: String = "",
         onDelta: ((String) -> Unit)?,
         skipGenerateOnModelProblem: Boolean
     ): ModelAttempt {
@@ -309,7 +311,7 @@ object GeminiClient {
         while (true) {
             var openAiError: AttemptError
             try {
-                val reply = requestOpenAi(apiKey, model, systemPrompt, history, onDelta)
+                val reply = requestOpenAi(apiKey, model, systemPrompt, history, imageBase64, onDelta)
                 return ModelAttempt(reply = reply)
             } catch (e: AttemptException) {
                 openAiError = e.error
@@ -320,7 +322,7 @@ object GeminiClient {
 
             var genError: AttemptError
             try {
-                val reply = requestGenerateContent(apiKey, model, systemPrompt, history)
+                val reply = requestGenerateContent(apiKey, model, systemPrompt, history, imageBase64)
                 return ModelAttempt(reply = reply)
             } catch (e: AttemptException) {
                 genError = e.error
@@ -495,10 +497,11 @@ object GeminiClient {
         model: String,
         systemPrompt: String,
         history: List<ChatMessage>,
+        imageBase64: String = "",
         onDelta: ((String) -> Unit)?
     ): String {
         val stream = onDelta != null
-        val payload = buildOpenAiPayload(model, systemPrompt, history, stream = stream).toString()
+        val payload = buildOpenAiPayload(model, systemPrompt, history, imageBase64, stream = stream).toString()
         try {
             val connection = openPost("$BASE$OPENAI_CHAT_PATH", apiKey, true, payload)
             try {
@@ -653,9 +656,10 @@ object GeminiClient {
         apiKey: String,
         model: String,
         systemPrompt: String,
-        history: List<ChatMessage>
+        history: List<ChatMessage>,
+        imageBase64: String = ""
     ): String {
-        val payload = buildPayload(systemPrompt, history).toString()
+        val payload = buildPayload(systemPrompt, history, imageBase64).toString()
         val url = "$BASE/v1beta/models/$model:generateContent"
         return try {
             val (code, body) = postJson(url, apiKey, false, payload)
@@ -805,13 +809,28 @@ object GeminiClient {
         model: String,
         systemPrompt: String,
         history: List<ChatMessage>,
+        imageBase64: String = "",
         stream: Boolean = false
     ): JSONObject {
         val messages = JSONArray()
         messages.put(JSONObject().put("role", "system").put("content", systemPrompt))
-        for (message in contextMessages(history)) {
+        val ctx = contextMessages(history)
+        for ((idx, message) in ctx.withIndex()) {
             val role = if (message.role == ChatStore.ROLE_MODEL) "assistant" else "user"
-            messages.put(JSONObject().put("role", role).put("content", message.text))
+            val isLastUser = (message.role == ChatStore.ROLE_USER) && (idx == ctx.lastIndex) && imageBase64.isNotBlank()
+            if (isLastUser) {
+                val content = JSONArray()
+                if (message.text.isNotBlank()) {
+                    content.put(JSONObject().put("type", "text").put("text", message.text))
+                }
+                content.put(
+                    JSONObject().put("type", "image_url")
+                        .put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$imageBase64"))
+                )
+                messages.put(JSONObject().put("role", role).put("content", content))
+            } else {
+                messages.put(JSONObject().put("role", role).put("content", message.text))
+            }
         }
         val payload = JSONObject()
             .put("model", model)
@@ -862,16 +881,26 @@ object GeminiClient {
             }
             .takeLast(MAX_CONTEXT_MESSAGES)
 
-    fun buildPayload(systemPrompt: String, history: List<ChatMessage>): JSONObject {
+    fun buildPayload(systemPrompt: String, history: List<ChatMessage>, imageBase64: String = ""): JSONObject {
         val contents = JSONArray()
-        for (message in contextMessages(history)) {
+        val ctx = contextMessages(history)
+        for ((idx, message) in ctx.withIndex()) {
+            val parts = JSONArray().put(JSONObject().put("text", message.text))
+            val isLastUser = message.role == ChatStore.ROLE_USER && idx == ctx.lastIndex && imageBase64.isNotBlank()
+            if (isLastUser) {
+                parts.put(
+                    JSONObject().put(
+                        "inline_data",
+                        JSONObject()
+                            .put("mime_type", "image/jpeg")
+                            .put("data", imageBase64)
+                    )
+                )
+            }
             contents.put(
                 JSONObject()
                     .put("role", message.role)
-                    .put(
-                        "parts",
-                        JSONArray().put(JSONObject().put("text", message.text))
-                    )
+                    .put("parts", parts)
             )
         }
 

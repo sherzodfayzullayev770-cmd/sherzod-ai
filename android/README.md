@@ -1,4 +1,4 @@
-# SWER-AI Android ilovasi (1.8-versiya)
+# SWER-AI Android ilovasi (1.9-versiya)
 
 SWER-AI — Android uchun mahalliy ilova. Kotlin va Gradle bilan yozilgan. Android 7.0 (API 24) va undan yuqori qurilmalarda ishlaydi.
 
@@ -27,7 +27,7 @@ Eng oson yo'l — GitHub Releases:
 
 1. Repo sahifasini oching: <https://github.com/sherzodfayzullayev770-cmd/sherzod-ai>
 2. O'ng tomondagi **Releases** bo'limiga o'ting.
-3. **SWER-AI Android 1.8 (debug APK)** nomli relizni oching (eski 1.0–1.7 relizlari ham saqlanadi).
+3. **SWER-AI Android 1.9 (debug APK)** nomli relizni oching (eski 1.0–1.7 relizlari ham saqlanadi).
 4. **Assets** bo'limidan `SWER-AI-android-debug.apk` faylini yuklab oling.
 
 Zaxira yo'l — Actions artefakti:
@@ -40,7 +40,7 @@ Actions workflow `.github/workflows/android.yml` faylida:
 
 - `android/**` papkasiga o'zgartirish push qilinsa (yoki workflow qo'lda ishga tushirilsa), debug APK yasaydi.
 - APK ni artifact sifatida saqlaydi (90 kun).
-- APK ni GitHub Release ga qo'yadi. `android/**` o'zgarganda `android-v1.8` relizi yaratiladi yoki yangilanadi. Eski `android-v1.0` – `android-v1.5` relizlari saqlanadi.
+- APK ni GitHub Release ga qo'yadi. `android/**` o'zgarganda `android-v1.9` relizi yaratiladi yoki yangilanadi. Eski `android-v1.0` – `android-v1.5` relizlari saqlanadi.
 
 APK debug kalit bilan imzolangan. Shu sababli telefonda "Noma'lum manbalardan o'rnatish" ruxsatini yoqish kerak bo'ladi.
 

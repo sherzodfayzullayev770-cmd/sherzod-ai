@@ -196,6 +196,47 @@
         android:textSize="12sp"
         android:visibility="gone" />
 
+    <!-- Image preview -->
+    <LinearLayout
+        android:id="@+id/imagePreviewContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/bg_input_bar"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="6dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/imagePreview"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:scaleType="centerCrop" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="Rasm tanlandi"
+            android:textColor="@color/text"
+            android:textSize="13sp" />
+
+        <ImageButton
+            android:id="@+id/removeImageButton"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_round_icon"
+            android:contentDescription="Rasmni o'chirish"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_back"
+            android:tint="@color/soft" />
+    </LinearLayout>
+
     <!-- Input bar -->
     <LinearLayout
         android:layout_width="match_parent"
@@ -229,6 +270,17 @@
             android:textColorHighlight="#556D5EFC"
             android:textColorHint="@color/muted"
             android:textSize="15sp" />
+
+        <ImageButton
+            android:id="@+id/imagePickButton"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_round_icon"
+            android:contentDescription="Rasm tanlash"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_add"
+            android:tint="@color/text" />
 
         <ImageButton
             android:id="@+id/micButton"

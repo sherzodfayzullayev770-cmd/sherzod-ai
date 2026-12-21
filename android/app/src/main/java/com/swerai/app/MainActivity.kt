@@ -42,6 +42,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var inputEdit: EditText
     private lateinit var micButton: ImageButton
     private lateinit var sendButton: ImageButton
+    private lateinit var imagePickButton: ImageButton
+    private lateinit var imagePreview: android.widget.ImageView
+    private lateinit var imagePreviewContainer: View
+    private lateinit var removeImageButton: ImageButton
     private lateinit var ttsToggle: ImageButton
     private lateinit var newChatButton: ImageButton
     private lateinit var settingsButton: ImageButton
@@ -59,8 +63,12 @@ class MainActivity : AppCompatActivity() {
     private var micPulse: ObjectAnimator? = null
 
     private var activeRequestId = 0
+    private lateinit var imagePickerLauncher: androidx.activity.result.ActivityResultLauncher<android.content.Intent>
     private var isLoading = false
     private var isListening = false
+
+    @Volatile
+    private var selectedImageBase64: String = ""
     private var isResumed = false
 
     private var speechRecognizer: SpeechRecognizer? = null
@@ -156,6 +164,14 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         bindViews()
+        imagePickerLauncher = registerForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            val uri = result.data?.data
+            if (result.resultCode == RESULT_OK && uri != null) {
+                loadImage(uri)
+            }
+        }
         setupBrand()
         setupChatList()
         setupInput()
@@ -236,6 +252,10 @@ class MainActivity : AppCompatActivity() {
         inputEdit = findViewById(R.id.inputEdit)
         micButton = findViewById(R.id.micButton)
         sendButton = findViewById(R.id.sendButton)
+        imagePickButton = findViewById(R.id.imagePickButton)
+        imagePreview = findViewById(R.id.imagePreview)
+        imagePreviewContainer = findViewById(R.id.imagePreviewContainer)
+        removeImageButton = findViewById(R.id.removeImageButton)
         ttsToggle = findViewById(R.id.ttsToggle)
         newChatButton = findViewById(R.id.newChatButton)
         settingsButton = findViewById(R.id.settingsButton)
@@ -274,6 +294,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupInput() {
+        imagePickButton.setOnClickListener { pickImage() }
+        removeImageButton.setOnClickListener { clearImage() }
         sendButton.setOnClickListener { sendMessage(inputEdit.text.toString()) }
         micButton.setOnClickListener { onMicClick() }
         inputEdit.setOnEditorActionListener { _, actionId, _ ->
@@ -287,6 +309,49 @@ class MainActivity : AppCompatActivity() {
                 false
             }
         }
+    }
+
+    private fun pickImage() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT)
+        intent.type = "image/*"
+        imagePickerLauncher.launch(Intent.createChooser(intent, "Rasm tanlang"))
+    }
+
+    private fun clearImage() {
+        selectedImageBase64 = ""
+        imagePreviewContainer.visibility = View.GONE
+    }
+
+    private fun loadImage(uri: android.net.Uri) {
+        executor.execute {
+            try {
+                val bitmap = android.provider.MediaStore.Images.Media.getBitmap(contentResolver, uri)
+                val scaled = scaleBitmap(bitmap, 1024)
+                val out = java.io.ByteArrayOutputStream()
+                scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+                val bytes = out.toByteArray()
+                val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                mainHandler.post {
+                    selectedImageBase64 = b64
+                    imagePreview.setImageBitmap(scaled)
+                    imagePreviewContainer.visibility = View.VISIBLE
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    Toast.makeText(this@MainActivity, "Rasmni o'qib bo'lmadi", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun scaleBitmap(src: android.graphics.Bitmap, maxSize: Int): android.graphics.Bitmap {
+        val w = src.width
+        val h = src.height
+        if (w <= maxSize && h <= maxSize) return src
+        val ratio = maxSize.toFloat() / kotlin.math.max(w, h)
+        val nw = (w * ratio).toInt().coerceAtLeast(1)
+        val nh = (h * ratio).toInt().coerceAtLeast(1)
+        return android.graphics.Bitmap.createScaledBitmap(src, nw, nh, true)
     }
 
     private fun setupButtons() {
@@ -497,7 +562,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshKeyUi() {
-        val hasKey = Prefs.getApiKey(this).isNotEmpty()
+        val provider = Prefs.getProvider(this)
+        val hasKey = Prefs.getApiKeyFor(this, provider).isNotEmpty()
         keyWarning.visibility = if (hasKey) View.GONE else View.VISIBLE
     }
 
@@ -618,20 +684,29 @@ class MainActivity : AppCompatActivity() {
 
     private fun sendMessage(raw: String) {
         val text = raw.trim()
-        if (text.isEmpty() || isLoading) return
+        if (isLoading) return
+        if (text.isEmpty() && selectedImageBase64.isEmpty()) return
 
-        val apiKey = Prefs.getApiKey(this)
+        val provider = Prefs.getProvider(this)
+        val apiKey = Prefs.getApiKeyFor(this, provider)
+        val imageToSend = selectedImageBase64
         inputEdit.setText("")
         hideKeyboard()
         cancelSpeech()
         resetStreamState()
 
+        val missingMsg = when (provider) {
+            Prefs.PROVIDER_OPENAI -> "OpenAI API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
+            Prefs.PROVIDER_DEEPSEEK -> "DeepSeek API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
+            Prefs.PROVIDER_CLAUDE -> "Claude API kaliti kiritilmagan. Sozlamalarga o'tib, kalitni kiriting."
+            else -> GeminiClient.MISSING_KEY_MESSAGE
+        }
         if (apiKey.isEmpty()) {
-            appendMessage(ChatMessage(ChatStore.ROLE_USER, text))
+            appendMessage(ChatMessage(ChatStore.ROLE_USER, text.ifEmpty { "📷 Rasm" }))
             appendMessage(
                 ChatMessage(
                     ChatStore.ROLE_MODEL,
-                    "⚠️ " + GeminiClient.MISSING_KEY_MESSAGE,
+                    "⚠️ $missingMsg",
                     isError = true
                 )
             )
@@ -653,7 +728,8 @@ class MainActivity : AppCompatActivity() {
 
         if (isListening) stopListening()
 
-        appendMessage(ChatMessage(ChatStore.ROLE_USER, text))
+        appendMessage(ChatMessage(ChatStore.ROLE_USER, text.ifEmpty { "📷 Rasm" }))
+        if (imageToSend.isNotEmpty()) clearImage()
         setLoading(true)
         showTyping()
         val requestId = ++activeRequestId
@@ -682,16 +758,35 @@ class MainActivity : AppCompatActivity() {
 
         executor.execute {
             try {
-                val reply = GeminiClient.generate(
-                    apiKey,
-                    systemPrompt,
-                    history,
-                    Prefs.getModel(this@MainActivity)
-                ) { full ->
-                    mainHandler.post {
-                        if (isFinishing || isDestroyed) return@post
-                        if (requestId != activeRequestId) return@post
-                        scheduleStreamText(full)
+                val modelPref = Prefs.getModelFor(this@MainActivity, provider)
+                val reply = if (provider == Prefs.PROVIDER_GEMINI) {
+                    GeminiClient.generate(
+                        apiKey,
+                        systemPrompt,
+                        history,
+                        modelPref,
+                        imageToSend
+                    ) { full ->
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed) return@post
+                            if (requestId != activeRequestId) return@post
+                            scheduleStreamText(full)
+                        }
+                    }
+                } else {
+                    AiService.generate(
+                        provider,
+                        apiKey,
+                        modelPref,
+                        systemPrompt,
+                        history,
+                        imageToSend
+                    ) { full ->
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed) return@post
+                            if (requestId != activeRequestId) return@post
+                            scheduleStreamText(full)
+                        }
                     }
                 }
                 val elapsed = System.currentTimeMillis() - startedAt
@@ -855,7 +950,7 @@ class MainActivity : AppCompatActivity() {
             )
             val runnable = Runnable {
                 if (isLoading) {
-                    val model = GeminiClient.currentModel
+                    val model = GeminiClient.currentModel.ifEmpty { AiService.currentModel }
                     val text = if (model.isNotEmpty()) {
                         "javob kutilmoqda... (model: $model)"
                     } else {

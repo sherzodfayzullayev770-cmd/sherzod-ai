@@ -24,6 +24,13 @@ import java.util.concurrent.Executors
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var apiKeyEdit: EditText
+    private lateinit var openaiKeyEdit: EditText
+    private lateinit var deepseekKeyEdit: EditText
+    private lateinit var claudeKeyEdit: EditText
+    private lateinit var providerGemini: RadioButton
+    private lateinit var providerOpenAi: RadioButton
+    private lateinit var providerDeepSeek: RadioButton
+    private lateinit var providerClaude: RadioButton
     private lateinit var modelEdit: EditText
     private lateinit var voiceGemini: RadioButton
     private lateinit var voicePhone: RadioButton
@@ -54,6 +61,13 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_settings)
 
         apiKeyEdit = findViewById(R.id.apiKeyEdit)
+        openaiKeyEdit = findViewById(R.id.openaiKeyEdit)
+        deepseekKeyEdit = findViewById(R.id.deepseekKeyEdit)
+        claudeKeyEdit = findViewById(R.id.claudeKeyEdit)
+        providerGemini = findViewById(R.id.providerGemini)
+        providerOpenAi = findViewById(R.id.providerOpenAi)
+        providerDeepSeek = findViewById(R.id.providerDeepSeek)
+        providerClaude = findViewById(R.id.providerClaude)
         modelEdit = findViewById(R.id.modelEdit)
         voiceGemini = findViewById(R.id.voiceGemini)
         voicePhone = findViewById(R.id.voicePhone)
@@ -72,7 +86,17 @@ class SettingsActivity : AppCompatActivity() {
 
         apiKeyEdit.setText(Prefs.getApiKey(this))
         apiKeyEdit.setSelection(apiKeyEdit.text.length)
-        modelEdit.setText(Prefs.getModel(this))
+        openaiKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_OPENAI))
+        deepseekKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_DEEPSEEK))
+        claudeKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_CLAUDE))
+        val currentProvider = Prefs.getProvider(this)
+        when (currentProvider) {
+            Prefs.PROVIDER_OPENAI -> providerOpenAi.isChecked = true
+            Prefs.PROVIDER_DEEPSEEK -> providerDeepSeek.isChecked = true
+            Prefs.PROVIDER_CLAUDE -> providerClaude.isChecked = true
+            else -> providerGemini.isChecked = true
+        }
+        modelEdit.setText(Prefs.getModelFor(this, currentProvider))
         if (Prefs.getVoiceMode(this) == Prefs.VOICE_PHONE) {
             voicePhone.isChecked = true
         } else {
@@ -99,6 +123,13 @@ class SettingsActivity : AppCompatActivity() {
         val voicePickListener = View.OnClickListener { refreshCurrentVoiceText() }
         for (button in listOf(voiceKore, voicePuck, voiceCharon, voiceAoede)) {
             button.setOnClickListener(voicePickListener)
+        }
+
+        val providerListener = View.OnClickListener {
+            modelEdit.setText(Prefs.getModelFor(this, selectedProvider()))
+        }
+        for (rb in listOf(providerGemini, providerOpenAi, providerDeepSeek, providerClaude)) {
+            rb.setOnClickListener(providerListener)
         }
 
         apiKeyEdit.setOnEditorActionListener { _, actionId, _ ->
@@ -128,25 +159,23 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun saveKey() {
-        val key = apiKeyEdit.text.toString().trim()
-        if (key.isEmpty()) {
-            apiKeyEdit.error = "Gemini API kalitini kiriting"
-            apiKeyEdit.requestFocus()
-            return
-        }
-        if (key.any { it.isWhitespace() }) {
-            apiKeyEdit.error = "Kalitda bo'sh joy bo'lmasligi kerak"
-            apiKeyEdit.requestFocus()
-            return
-        }
+        val selectedProvider = selectedProvider()
+        val geminiKey = apiKeyEdit.text.toString().trim()
+        val openaiKey = openaiKeyEdit.text.toString().trim()
+        val deepseekKey = deepseekKeyEdit.text.toString().trim()
+        val claudeKey = claudeKeyEdit.text.toString().trim()
         val model = modelEdit.text.toString().trim()
         if (model.any { it.isWhitespace() }) {
             modelEdit.error = "Model nomida bo'sh joy bo'lmasligi kerak"
             modelEdit.requestFocus()
             return
         }
-        Prefs.setApiKey(this, key)
-        Prefs.setModel(this, model)
+        Prefs.setApiKey(this, geminiKey)
+        Prefs.setApiKeyFor(this, Prefs.PROVIDER_OPENAI, openaiKey)
+        Prefs.setApiKeyFor(this, Prefs.PROVIDER_DEEPSEEK, deepseekKey)
+        Prefs.setApiKeyFor(this, Prefs.PROVIDER_CLAUDE, claudeKey)
+        Prefs.setProvider(this, selectedProvider)
+        Prefs.setModelFor(this, selectedProvider, model)
         Prefs.setVoiceMode(
             this,
             if (voicePhone.isChecked) Prefs.VOICE_PHONE else Prefs.VOICE_GEMINI
@@ -209,6 +238,13 @@ class SettingsActivity : AppCompatActivity() {
             "Aoede" -> voiceAoede.isChecked = true
             else -> voiceKore.isChecked = true
         }
+    }
+
+    private fun selectedProvider(): String = when {
+        providerOpenAi.isChecked -> Prefs.PROVIDER_OPENAI
+        providerDeepSeek.isChecked -> Prefs.PROVIDER_DEEPSEEK
+        providerClaude.isChecked -> Prefs.PROVIDER_CLAUDE
+        else -> Prefs.PROVIDER_GEMINI
     }
 
     private fun selectedVoice(): String = when {
