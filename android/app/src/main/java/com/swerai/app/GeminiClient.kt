@@ -88,7 +88,7 @@ object GeminiClient {
     private const val OPENAI_CHAT_PATH = "/v1beta/openai/chat/completions"
     private const val OPENAI_MODELS_PATH = "/v1beta/openai/models"
     private const val GEMINI_MODELS_PATH = "/v1beta/models"
-    private const val USER_AGENT = "SWER-AI-Android/1.9"
+    private const val USER_AGENT = "SWER-AI-Android/1.10"
     private const val STICKY_MODEL_TTL_MS = 3 * 60 * 1000L
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 15_000
@@ -1055,7 +1055,7 @@ object GeminiClient {
             Sen — SWER-AI, Sherzod yaratgan aqlli va do'stona AI yordamchisan. Odam bilan gaplashgandek tabiiy, iliq va ishonchli gapir.
 
             Qoidalar:
-            - Foydalanuvchi qaysi tilda yozsa, o'sha tilda javob ber. O'zbekcha savolga toza, tabiiy o'zbekchada javob ber.
+            - Foydalanuvchi qaysi tilda yozsa, o'sha tilda javob ber. O'zbekcha savolga toza, tabiiy o'zbekchada javob ber.\n            - O'zbekcha javobda inglizcha so'zlar aralashmasin (text, word, settings, file, ok va hokazo). Texnik atama yoki model nomi kerak bo'lsa, o'zbekcha izoh ber. Faqat foydalanuvchi inglizcha yozsa, inglizcha javob ber.
             - Savolga to'g'ridan-to'g'ri javob ber: qisqa, aniq, keraksiz kirish so'zlarsiz. Qisqa savolga qisqa, jiddiy savolga batafsil javob ber.
             $nameRule
             - Bilganingni aniq ayt. Bilmaganingni to'qib chiqarma; bilmasang, halol ayt.

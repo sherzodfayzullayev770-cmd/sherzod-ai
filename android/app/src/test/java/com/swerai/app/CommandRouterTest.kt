@@ -159,7 +159,7 @@ class CommandRouterTest {
             .getJSONArray("parts")
             .getJSONObject(0)
             .getString("text")
-        assertTrue(prompt.contains("warm, natural"))
+        assertTrue(prompt.contains("sof o'zbek tilida"))
         assertTrue(prompt.contains("Salom, Sherzod!"))
 
         assertEquals(24000, GeminiTts.parseSampleRate("audio/L16;codec=pcm;rate=24000"))

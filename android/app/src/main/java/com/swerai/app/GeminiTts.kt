@@ -17,7 +17,7 @@ object GeminiTts {
     private const val BASE = "https://generativelanguage.googleapis.com"
     private const val MODELS_PATH = "/v1beta/models"
     private const val OPENAI_MODELS_PATH = "/v1beta/openai/models"
-    private const val USER_AGENT = "SWER-AI-Android/1.9"
+    private const val USER_AGENT = "SWER-AI-Android/1.10"
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 60_000
     private const val MAX_TEXT_CHARS = 3500
@@ -103,9 +103,8 @@ object GeminiTts {
         val clipped = text.trim().let {
             if (it.length > MAX_TEXT_CHARS) it.take(MAX_TEXT_CHARS) + "..." else it
         }
-        return "Read the following text aloud in a warm, natural, friendly human voice. " +
-            "Speak in Uzbek with a calm, pleasant tone and clear pronunciation. " +
-            "Do not add any extra words. Text:\n$clipped"
+        return "Quyidagi matnni iliq, tabiiy va tushunarli ohangda, sof o'zbek tilida aniq " +
+            "talaffuz bilan o'qib ber. Hech qanday qo'shimcha so'z qo'shma. Aynan shu matnni o'qi:\n$clipped"
     }
 
     fun buildPayload(text: String, voice: String = DEFAULT_VOICE): JSONObject =

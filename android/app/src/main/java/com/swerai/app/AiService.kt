@@ -13,7 +13,7 @@ object AiService {
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 15_000
     private const val TOTAL_BUDGET_MS = 45_000
-    private const val USER_AGENT = "SWER-AI-Android/1.9"
+    private const val USER_AGENT = "SWER-AI-Android/1.10"
     private const val TEMPERATURE = 0.7
     private const val MAX_OUTPUT_TOKENS = 900
 

@@ -529,11 +529,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun cleanForSpeech(text: String): String {
         var cleaned = text
-        cleaned = cleaned.replace(Regex("```[\\s\\S]*?```"), " ")
+        // Kod bloklari o'rniga qisqa ibora.
+        cleaned = cleaned.replace(Regex("```[\\s\\S]*?```"), " kod yozdim ")
+        // Havolalar.
+        cleaned = cleaned.replace(Regex("https?://\\S+"), " ")
+        // Markdown havolalari: [matn](url) -> matn.
         cleaned = cleaned.replace(Regex("\\[([^\\]]+)]\\([^)]+\\)")) { match ->
             match.groupValues[1]
         }
+        // Qavs ichidagi manbalar.
+        cleaned = cleaned.replace(Regex("\\([^)]*\\)"), " ")
+        // Markdown belgilari.
         cleaned = cleaned.replace(Regex("[*_#`>~|]"), " ")
+        // Emoji va boshqa simvollar.
+        cleaned = cleaned.replace(Regex("[^\\p{L}\\p{N}\\p{P}\\s]"), " ")
         cleaned = cleaned.replace(Regex("\\s+"), " ").trim()
         val max = TextToSpeech.getMaxSpeechInputLength().coerceAtLeast(500)
         return if (cleaned.length > max) cleaned.take(max) else cleaned
