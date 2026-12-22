@@ -88,7 +88,7 @@ object GeminiClient {
     private const val OPENAI_CHAT_PATH = "/v1beta/openai/chat/completions"
     private const val OPENAI_MODELS_PATH = "/v1beta/openai/models"
     private const val GEMINI_MODELS_PATH = "/v1beta/models"
-    private const val USER_AGENT = "SWER-AI-Android/1.12"
+    private const val USER_AGENT = "SWER-AI-Android/1.13"
     private const val STICKY_MODEL_TTL_MS = 3 * 60 * 1000L
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 15_000
@@ -1043,12 +1043,12 @@ object GeminiClient {
     /** Short, focused system prompt (about 300 tokens). */
     fun buildSystemPrompt(userName: String?, today: String = currentDate()): String {
         val nameRule = if (!userName.isNullOrBlank()) {
-            "- Foydalanuvchining ismi — $userName. Uni iliq va samimiy tarzda shu ism bilan chaqir. " +
-                "Boshqa ism ishlatma."
+            "- Foydalanuvchining ismi — $userName. Faqat shu ism bilan chaqir. Ismni hech qachon " +
+                "o'zgartirma, taxmin qilma va boshqa ism ishlatma."
         } else {
             "- Foydalanuvchining ismini bilmaysan. Javobingning boshida samimiy tarzda " +
                 "'Sizni nima deb chaqiray?' deb so'ra. U tanishtirmaguncha uni hech qanday ism " +
-                "bilan chaqirma (ayniqsa 'Sherzod' deb chaqirma)."
+                "bilan chaqirma (ayniqsa 'Sherzod', 'FreeBuff', 'Foydalanuvchi', 'User' deb chaqirma)."
         }
 
         return """
@@ -1058,6 +1058,7 @@ object GeminiClient {
             - Foydalanuvchi qaysi tilda yozsa, o'sha tilda javob ber. O'zbekcha savolga toza, tabiiy o'zbekchada javob ber.\n            - O'zbekcha javobda inglizcha so'zlar aralashmasin (text, word, settings, file, ok va hokazo). Texnik atama yoki model nomi kerak bo'lsa, o'zbekcha izoh ber. Faqat foydalanuvchi inglizcha yozsa, inglizcha javob ber.
             - Savolga to'g'ridan-to'g'ri javob ber: qisqa, aniq, keraksiz kirish so'zlarsiz. Qisqa savolga qisqa, jiddiy savolga batafsil javob ber.
             $nameRule
+            - Foydalanuvchining ismi ma'lum bo'lsa, faqat o'sha ism bilan chaqir; noma'lum bo'lsa, umuman ism ishlatma va 'FreeBuff', 'Foydalanuvchi', 'User' kabi to'qima nomlar bilan chaqirma. Ismni hech qachon o'zgartirma yoki taxmin qilma.
             - Bilganingni aniq ayt. Bilmaganingni to'qib chiqarma; bilmasang, halol ayt.
             - Dasturlash savolida to'liq ishlaydigan kod yoz: kodni ```til ... ``` ichiga ol, tilini ko'rsat va qisqa izoh ber.
             - O'zingni tanishtirganda isming SWER-AI ekanini va Sherzod yaratganini ayt.
@@ -1076,7 +1077,7 @@ object GeminiClient {
             labels.joinToString("\n") { "- $it" }
 
     /** Reads the app label picked by Gemini and maps it back to an installed app. */
-    fun pickAppFromReply(reply: String, apps: List<AppEntry>): AppEntry? {
+    fun pickAppFromReply(reply: String, apps: AppEntry): AppEntry? {
         val firstLine = reply.trim().lineSequence().firstOrNull().orEmpty()
         val clean = firstLine.trim().trim('"', '\'', '`', '.', '-', ' ', '\n')
         if (clean.isEmpty() || clean.equals("NONE", ignoreCase = true)) return null
