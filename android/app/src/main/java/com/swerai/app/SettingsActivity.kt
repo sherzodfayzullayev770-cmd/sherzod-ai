@@ -3,451 +3,177 @@ package com.swerai.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.text.method.PasswordTransformationMethod
 import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
+import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.ImageButton
-import android.widget.RadioButton
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import java.util.Locale
-import java.util.concurrent.Executors
+import androidx.core.content.ContextCompat
 
+/**
+ * Settings screen: API key, provider, model, voice, and TTS toggle.
+ *
+ * Keys are stored only in SharedPreferences on this device. They are never
+ * sent anywhere except directly to the chosen provider's API.
+ */
 class SettingsActivity : AppCompatActivity() {
 
+    private lateinit var providerSpinner: Spinner
     private lateinit var apiKeyEdit: EditText
-    private lateinit var openaiKeyEdit: EditText
-    private lateinit var deepseekKeyEdit: EditText
-    private lateinit var claudeKeyEdit: EditText
-    private lateinit var openrouterKeyEdit: EditText
-    private lateinit var groqKeyEdit: EditText
-    private lateinit var providerGemini: RadioButton
-    private lateinit var providerOpenAi: RadioButton
-    private lateinit var providerDeepSeek: RadioButton
-    private lateinit var providerClaude: RadioButton
-    private lateinit var providerOpenRouter: RadioButton
-    private lateinit var providerGroq: RadioButton
     private lateinit var modelEdit: EditText
-    private lateinit var voiceGemini: RadioButton
-    private lateinit var voicePhone: RadioButton
-    private lateinit var voiceKore: RadioButton
-    private lateinit var voicePuck: RadioButton
-    private lateinit var voiceCharon: RadioButton
-    private lateinit var voiceAoede: RadioButton
-    private lateinit var currentVoiceText: TextView
-    private lateinit var testVoiceButton: TextView
-    private lateinit var voiceTestResult: TextView
-    private lateinit var showKeyCheck: CheckBox
-    private lateinit var saveButton: TextView
-    private lateinit var clearButton: TextView
-    private lateinit var backButton: ImageButton
-    private lateinit var openKeySiteButton: TextView
+    private lateinit var voiceSpinner: Spinner
+    private lateinit var ttsToggle: CheckBox
+    private lateinit var saveButton: Button
+    private lateinit var cancelButton: Button
+    private lateinit var userNameEdit: EditText
+    private lateinit var keyHelpText: TextView
 
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val testExecutor = Executors.newSingleThreadExecutor()
-    private var testTts: TextToSpeech? = null
-    private var testTtsReady = false
-    private var pendingPhoneTest: String? = null
+    private val providers = listOf(
+        Prefs.PROVIDER_GEMINI,
+        Prefs.PROVIDER_OPENAI,
+        Prefs.PROVIDER_DEEPSEEK,
+        Prefs.PROVIDER_CLAUDE,
+        Prefs.PROVIDER_OPENROUTER,
+        Prefs.PROVIDER_GROQ
+    )
 
-    @Volatile
-    private var testToken = 0
+    private val providerLabels = mapOf(
+        Prefs.PROVIDER_GEMINI to "Gemini",
+        Prefs.PROVIDER_OPENAI to "OpenAI",
+        Prefs.PROVIDER_DEEPSEEK to "DeepSeek",
+        Prefs.PROVIDER_CLAUDE to "Claude",
+        Prefs.PROVIDER_OPENROUTER to "OpenRouter",
+        Prefs.PROVIDER_GROQ to "Groq"
+    )
+
+    private val voices = listOf(
+        Prefs.VOICE_CHARON,
+        Prefs.VOICE_PUCK,
+        Prefs.VOICE_KORE,
+        Prefs.VOICE_FENRIR,
+        Prefs.VOICE_AOEDE,
+        Prefs.VOICE_PHONE
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
 
+        bindViews()
+        setupProviderSpinner()
+        setupVoiceSpinner()
+        loadValues()
+        setupActions()
+    }
+
+    private fun bindViews() {
+        providerSpinner = findViewById(R.id.providerSpinner)
         apiKeyEdit = findViewById(R.id.apiKeyEdit)
-        openaiKeyEdit = findViewById(R.id.openaiKeyEdit)
-        deepseekKeyEdit = findViewById(R.id.deepseekKeyEdit)
-        claudeKeyEdit = findViewById(R.id.claudeKeyEdit)
-        openrouterKeyEdit = findViewById(R.id.openrouterKeyEdit)
-        groqKeyEdit = findViewById(R.id.groqKeyEdit)
-        providerGemini = findViewById(R.id.providerGemini)
-        providerOpenAi = findViewById(R.id.providerOpenAi)
-        providerDeepSeek = findViewById(R.id.providerDeepSeek)
-        providerClaude = findViewById(R.id.providerClaude)
-        providerOpenRouter = findViewById(R.id.providerOpenRouter)
-        providerGroq = findViewById(R.id.providerGroq)
         modelEdit = findViewById(R.id.modelEdit)
-        voiceGemini = findViewById(R.id.voiceGemini)
-        voicePhone = findViewById(R.id.voicePhone)
-        voiceKore = findViewById(R.id.voiceKore)
-        voicePuck = findViewById(R.id.voicePuck)
-        voiceCharon = findViewById(R.id.voiceCharon)
-        voiceAoede = findViewById(R.id.voiceAoede)
-        currentVoiceText = findViewById(R.id.currentVoiceText)
-        testVoiceButton = findViewById(R.id.testVoiceButton)
-        voiceTestResult = findViewById(R.id.voiceTestResult)
-        showKeyCheck = findViewById(R.id.showKeyCheck)
+        voiceSpinner = findViewById(R.id.voiceSpinner)
+        ttsToggle = findViewById(R.id.ttsToggle)
         saveButton = findViewById(R.id.saveButton)
-        clearButton = findViewById(R.id.clearButton)
-        backButton = findViewById(R.id.backButton)
-        openKeySiteButton = findViewById(R.id.openKeySiteButton)
-
-        apiKeyEdit.setText(Prefs.getApiKey(this))
-        apiKeyEdit.setSelection(apiKeyEdit.text.length)
-        openaiKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_OPENAI))
-        deepseekKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_DEEPSEEK))
-        claudeKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_CLAUDE))
-        openrouterKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_OPENROUTER))
-        groqKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_GROQ))
-        val currentProvider = Prefs.getProvider(this)
-        when (currentProvider) {
-            Prefs.PROVIDER_OPENAI -> providerOpenAi.isChecked = true
-            Prefs.PROVIDER_DEEPSEEK -> providerDeepSeek.isChecked = true
-            Prefs.PROVIDER_CLAUDE -> providerClaude.isChecked = true
-            Prefs.PROVIDER_OPENROUTER -> providerOpenRouter.isChecked = true
-            Prefs.PROVIDER_GROQ -> providerGroq.isChecked = true
-            else -> providerGemini.isChecked = true
-        }
-        modelEdit.setText(Prefs.getModelFor(this, currentProvider))
-        if (Prefs.getVoiceMode(this) == Prefs.VOICE_PHONE) {
-            voicePhone.isChecked = true
-        } else {
-            voiceGemini.isChecked = true
-        }
-        selectVoice(GeminiTts.normalizeVoice(Prefs.getTtsVoice(this)))
-        refreshCurrentVoiceText()
-        refreshClearButton()
-
-        backButton.setOnClickListener { finish() }
-        saveButton.setOnClickListener { saveKey() }
-        clearButton.setOnClickListener { confirmClearKey() }
-        openKeySiteButton.setOnClickListener { openKeySite() }
-        testVoiceButton.setOnClickListener { testVoice() }
-        val voiceModeListener = View.OnClickListener {
-            Prefs.setVoiceMode(
-                this,
-                if (voicePhone.isChecked) Prefs.VOICE_PHONE else Prefs.VOICE_GEMINI
-            )
-            refreshCurrentVoiceText()
-        }
-        voiceGemini.setOnClickListener(voiceModeListener)
-        voicePhone.setOnClickListener(voiceModeListener)
-        val voicePickListener = View.OnClickListener { refreshCurrentVoiceText() }
-        for (button in listOf(voiceKore, voicePuck, voiceCharon, voiceAoede)) {
-            button.setOnClickListener(voicePickListener)
-        }
-
-        val providerListener = View.OnClickListener {
-            modelEdit.setText(Prefs.getModelFor(this, selectedProvider()))
-        }
-        for (rb in listOf(providerGemini, providerOpenAi, providerDeepSeek, providerClaude, providerOpenRouter, providerGroq)) {
-            rb.setOnClickListener(providerListener)
-        }
-
-        apiKeyEdit.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                saveKey()
-                true
-            } else {
-                false
-            }
-        }
-
-        modelEdit.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                saveKey()
-                true
-            } else {
-                false
-            }
-        }
-
-        showKeyCheck.setOnCheckedChangeListener { _, isChecked ->
-            val selection = apiKeyEdit.selectionEnd.coerceIn(0, apiKeyEdit.text.length)
-            apiKeyEdit.transformationMethod =
-                if (isChecked) null else PasswordTransformationMethod.getInstance()
-            apiKeyEdit.setSelection(selection)
-        }
+        cancelButton = findViewById(R.id.cancelButton)
+        userNameEdit = findViewById(R.id.userNameEdit)
+        keyHelpText = findViewById(R.id.keyHelpText)
     }
 
-    private fun saveKey() {
-        val selectedProvider = selectedProvider()
-        val geminiKey = apiKeyEdit.text.toString().trim()
-        val openaiKey = openaiKeyEdit.text.toString().trim()
-        val deepseekKey = deepseekKeyEdit.text.toString().trim()
-        val claudeKey = claudeKeyEdit.text.toString().trim()
-        val openrouterKey = openrouterKeyEdit.text.toString().trim()
-        val groqKey = groqKeyEdit.text.toString().trim()
-        val model = modelEdit.text.toString().trim()
-        if (model.any { it.isWhitespace() }) {
-            modelEdit.error = "Model nomida bo'sh joy bo'lmasligi kerak"
-            modelEdit.requestFocus()
-            return
-        }
-        Prefs.setApiKey(this, geminiKey)
-        Prefs.setApiKeyFor(this, Prefs.PROVIDER_OPENAI, openaiKey)
-        Prefs.setApiKeyFor(this, Prefs.PROVIDER_DEEPSEEK, deepseekKey)
-        Prefs.setApiKeyFor(this, Prefs.PROVIDER_CLAUDE, claudeKey)
-        Prefs.setApiKeyFor(this, Prefs.PROVIDER_OPENROUTER, openrouterKey)
-        Prefs.setApiKeyFor(this, Prefs.PROVIDER_GROQ, groqKey)
-        Prefs.setProvider(this, selectedProvider)
-        Prefs.setModelFor(this, selectedProvider, model)
-        Prefs.setVoiceMode(
+    private fun setupProviderSpinner() {
+        val adapter = ArrayAdapter(
             this,
-            if (voicePhone.isChecked) Prefs.VOICE_PHONE else Prefs.VOICE_GEMINI
+            android.R.layout.simple_spinner_item,
+            providers.map { providerLabels[it] ?: it }
         )
-        Prefs.setTtsVoice(this, selectedVoice())
-        hideKeyboard()
-        Toast.makeText(this, "Kalit saqlandi ✅", Toast.LENGTH_SHORT).show()
-        setResult(RESULT_OK)
-        finish()
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        providerSpinner.adapter = adapter
     }
 
-    private fun confirmClearKey() {
-        if (Prefs.getApiKey(this).isEmpty()) {
-            refreshClearButton()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Kalitni o'chirish")
-            .setMessage("Gemini API kaliti telefondan o'chiriladi. Davom etamizmi?")
-            .setPositiveButton("O'chirish") { _, _ ->
-                Prefs.clearApiKey(this)
-                apiKeyEdit.setText("")
-                refreshClearButton()
-                Toast.makeText(this, "Kalit o'chirildi", Toast.LENGTH_SHORT).show()
+    private fun setupVoiceSpinner() {
+        val adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            voices.map { Prefs.voiceLabel(it) }
+        )
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        voiceSpinner.adapter = adapter
+    }
+
+    private fun loadValues() {
+        val provider = Prefs.getProvider(this)
+        val index = providers.indexOf(provider).coerceAtLeast(0)
+        providerSpinner.setSelection(index)
+        apiKeyEdit.setText(Prefs.getApiKeyFor(this, provider))
+        modelEdit.setText(Prefs.getModelFor(this, provider))
+        val voice = Prefs.getTtsVoice(this)
+        val voiceIndex = voices.indexOf(voice).coerceAtLeast(0)
+        voiceSpinner.setSelection(voiceIndex)
+        ttsToggle.isChecked = Prefs.isTtsEnabled(this)
+        userNameEdit.setText(Prefs.getUserName(this))
+        updateKeyHelp(provider)
+    }
+
+    private fun setupActions() {
+        providerSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val provider = providers[position]
+                apiKeyEdit.setText(Prefs.getApiKeyFor(this@SettingsActivity, provider))
+                modelEdit.setText(Prefs.getModelFor(this@SettingsActivity, provider))
+                updateKeyHelp(provider)
             }
-            .setNegativeButton("Bekor qilish", null)
-            .show()
+
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+
+        saveButton.setOnClickListener { save() }
+        cancelButton.setOnClickListener { finish() }
+        keyHelpText.setOnClickListener { openProviderKeyPage() }
     }
 
-    private fun refreshClearButton() {
-        clearButton.visibility =
-            if (Prefs.getApiKey(this).isEmpty()) View.GONE else View.VISIBLE
-    }
-
-    private fun openKeySite() {
-        try {
-            startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))
-            )
-        } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "Brauzer topilmadi. Manzil: aistudio.google.com/app/apikey",
-                Toast.LENGTH_LONG
-            ).show()
+    private fun updateKeyHelp(provider: String) {
+        keyHelpText.text = when (provider) {
+            Prefs.PROVIDER_GEMINI -> "Gemini kalitini olish: aistudio.google.com/apikey"
+            Prefs.PROVIDER_OPENAI -> "OpenAI kalitini olish: platform.openai.com/api-keys"
+            Prefs.PROVIDER_DEEPSEEK -> "DeepSeek kalitini olish: platform.deepseek.com"
+            Prefs.PROVIDER_CLAUDE -> "Claude kalitini olish: console.anthropic.com"
+            Prefs.PROVIDER_OPENROUTER -> "OpenRouter kalitini olish: openrouter.ai/keys"
+            Prefs.PROVIDER_GROQ -> "Groq kalitini olish: console.groq.com/keys"
+            else -> ""
         }
     }
 
-    private fun hideKeyboard() {
-        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(apiKeyEdit.windowToken, 0)
+    private fun openProviderKeyPage() {
+        val url = when (providers[providerSpinner.selectedItemPosition]) {
+            Prefs.PROVIDER_GEMINI -> "https://aistudio.google.com/apikey"
+            Prefs.PROVIDER_OPENAI -> "https://platform.openai.com/api-keys"
+            Prefs.PROVIDER_DEEPSEEK -> "https://platform.deepseek.com"
+            Prefs.PROVIDER_CLAUDE -> "https://console.anthropic.com"
+            Prefs.PROVIDER_OPENROUTER -> "https://openrouter.ai/keys"
+            Prefs.PROVIDER_GROQ -> "https://console.groq.com/keys"
+            else -> null
+        } ?: return
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 
-    // ----- Voice selection and voice test ---------------------------------
+    private fun save() {
+        val provider = providers[providerSpinner.selectedItemPosition]
+        val apiKey = apiKeyEdit.text.toString().trim()
+        val model = modelEdit.text.toString().trim()
+        val voice = voices[voiceSpinner.selectedItemPosition]
+        val ttsEnabled = ttsToggle.isChecked
+        val userName = userNameEdit.text.toString().trim()
 
-    private fun selectVoice(voice: String) {
-        when (GeminiTts.normalizeVoice(voice)) {
-            "Puck" -> voicePuck.isChecked = true
-            "Charon" -> voiceCharon.isChecked = true
-            "Aoede" -> voiceAoede.isChecked = true
-            else -> voiceKore.isChecked = true
-        }
-    }
-
-    private fun selectedProvider(): String = when {
-        providerOpenAi.isChecked -> Prefs.PROVIDER_OPENAI
-        providerDeepSeek.isChecked -> Prefs.PROVIDER_DEEPSEEK
-        providerClaude.isChecked -> Prefs.PROVIDER_CLAUDE
-        providerOpenRouter.isChecked -> Prefs.PROVIDER_OPENROUTER
-        providerGroq.isChecked -> Prefs.PROVIDER_GROQ
-        else -> Prefs.PROVIDER_GEMINI
-    }
-
-    private fun selectedVoice(): String = when {
-        voicePuck.isChecked -> "Puck"
-        voiceCharon.isChecked -> "Charon"
-        voiceAoede.isChecked -> "Aoede"
-        else -> GeminiTts.DEFAULT_VOICE
-    }
-
-    private fun refreshCurrentVoiceText() {
-        val phoneMode = voicePhone.isChecked
-        val model = Prefs.getTtsModel(this)
-        currentVoiceText.text = if (phoneMode) {
-            "Hozirgi ovoz: Telefon (qurilma ovozi)"
-        } else {
-            val modelText = if (model.isBlank()) {
-                "hali aniqlanmagan — «Ovozni sinab ko'r» bosing"
-            } else {
-                model
-            }
-            "Hozirgi ovoz: Gemini • ovoz: ${selectedVoice()} • model: $modelText"
-        }
-    }
-
-    private fun resetTestButton() {
-        testVoiceButton.isEnabled = true
-        testVoiceButton.alpha = 1f
-        testVoiceButton.text = "🔊 Ovozni sinab ko'r"
-    }
-
-    private fun cancelVoiceTest() {
-        testToken++
-        pendingPhoneTest = null
-        try {
-            testTts?.stop()
-        } catch (_: Exception) {
-            // Ignore.
-        }
-        resetTestButton()
-    }
-
-    private fun testVoice() {
-        cancelVoiceTest()
-        val token = testToken
-        val voice = selectedVoice()
+        Prefs.setProvider(this, provider)
+        Prefs.setApiKeyFor(this, provider, apiKey)
+        Prefs.setModelFor(this, provider, model)
         Prefs.setTtsVoice(this, voice)
-        val mode = if (voicePhone.isChecked) Prefs.VOICE_PHONE else Prefs.VOICE_GEMINI
-        val key = apiKeyEdit.text.toString().trim().ifEmpty { Prefs.getApiKey(this) }
-        voiceTestResult.visibility = View.VISIBLE
-        voiceTestResult.text = "⏳ Ovoz sinab ko'rilmoqda..."
-        testVoiceButton.isEnabled = false
-        testVoiceButton.alpha = 0.5f
-        testVoiceButton.text = "⏳ Sinayapman..."
-        val sample = "Salom! Men SWER-AI man. Ovozim sizga yoqadi degan umiddaman."
-        if (mode == Prefs.VOICE_PHONE) {
-            runPhoneTest(sample, token)
-            return
-        }
-        if (key.isEmpty()) {
-            voiceTestResult.text = "❌ Gemini kaliti kiritilmagan.\nAvval API kalitni kiriting yoki «Ovoz: Telefon» ni tanlang."
-            resetTestButton()
-            return
-        }
-        runGeminiTest(key, voice, sample, token)
-    }
+        Prefs.setTtsEnabled(this, ttsEnabled)
+        Prefs.setUserName(this, userName)
 
-    private fun runGeminiTest(key: String, voice: String, sample: String, token: Int) {
-        testExecutor.execute {
-            try {
-                val result = GeminiTts.synthesize(key, sample, voice, Prefs.getTtsModel(this))
-                Prefs.setTtsModel(this, result.model)
-                if (token != testToken) return@execute
-                val rate = result.audio.sampleRate
-                mainHandler.post {
-                    if (token != testToken) return@post
-                    voiceTestResult.text =
-                        "✅ Gemini ovozi ishladi.\nModel: ${result.model}\nOvoz: ${result.voice}\n" +
-                            "Format: 16-bit PCM, $rate Hz"
-                    refreshCurrentVoiceText()
-                }
-                GeminiTts.play(result.audio) { token != testToken }
-                if (token != testToken) return@execute
-                mainHandler.post { if (token == testToken) resetTestButton() }
-            } catch (e: Exception) {
-                if (token != testToken) return@execute
-                mainHandler.post {
-                    if (token != testToken) return@post
-                    val reason = (e.message ?: "noma'lum xato").replace(Regex("\\s+"), " ").trim()
-                    voiceTestResult.text = if (reason == GeminiTts.TTS_QUOTA_MESSAGE) {
-                        "❌ $reason"
-                    } else {
-                        "❌ Gemini TTS ishlamadi (ovoz: $voice).\nSabab: $reason\n" +
-                            "Ilova telefon ovoziga o'tadi, lekin Gemini ovozi hozir ishlamayapti."
-                    }
-                    resetTestButton()
-                }
-            }
-        }
-    }
-
-    private fun runPhoneTest(sample: String, token: Int) {
-        val engine = testTts
-        if (engine != null && testTtsReady) {
-            speakPhone(engine, sample, token)
-            return
-        }
-        pendingPhoneTest = sample
-        testTts = TextToSpeech(this) { status ->
-            testTtsReady = status == TextToSpeech.SUCCESS
-            val pending = pendingPhoneTest
-            pendingPhoneTest = null
-            if (testTtsReady && pending != null && token == testToken) {
-                val readyEngine = testTts
-                if (readyEngine != null) {
-                    configurePhoneVoice(readyEngine)
-                    speakPhone(readyEngine, pending, token)
-                }
-            } else if (!testTtsReady && token == testToken) {
-                voiceTestResult.text = "❌ Telefon ovozi ishlamadi (TTS xizmati topilmadi)."
-                resetTestButton()
-            }
-        }
-    }
-
-    private fun configurePhoneVoice(engine: TextToSpeech) {
-        try {
-            val uzUz = Locale.forLanguageTag("uz-UZ")
-            val uz = Locale.forLanguageTag("uz")
-            val bestUz = engine.voices.orEmpty()
-                .filter { it.locale.language.equals("uz", ignoreCase = true) }
-                .sortedByDescending { voice ->
-                    (if (voice.locale == uzUz) 2 else 1) +
-                        (if (!voice.isNetworkConnectionRequired) 1 else 0)
-                }
-                .firstOrNull()
-            val selected = bestUz != null && engine.setVoice(bestUz) == TextToSpeech.SUCCESS
-            if (!selected) {
-                engine.language = when {
-                    engine.isLanguageAvailable(uzUz) >= TextToSpeech.LANG_AVAILABLE -> uzUz
-                    engine.isLanguageAvailable(uz) >= TextToSpeech.LANG_AVAILABLE -> uz
-                    else -> Locale.getDefault()
-                }
-            }
-        } catch (_: Exception) {
-            try {
-                engine.language = Locale.getDefault()
-            } catch (_: Exception) {
-                // Ignore.
-            }
-        }
-        engine.setSpeechRate(0.95f)
-        engine.setPitch(1.0f)
-    }
-
-    private fun speakPhone(engine: TextToSpeech, text: String, token: Int) {
-        var ok = false
-        try {
-            ok = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "swer-ai-test-" + System.nanoTime()) != TextToSpeech.ERROR
-            if (!ok) {
-                engine.language = Locale.getDefault()
-                ok = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "swer-ai-test2-" + System.nanoTime()) != TextToSpeech.ERROR
-            }
-        } catch (_: Exception) {
-            ok = false
-        }
-        if (token != testToken) return
-        if (ok) {
-            voiceTestResult.text = "✅ Telefon ovozi ishladi.\nOvoz: qurilmaning matnni ovozga aylantirish xizmati."
-        } else {
-            voiceTestResult.text = "❌ Telefon ovozi ishlamadi.\nTelefon sozlamalarida matnni ovozga aylantirish xizmatini tekshiring."
-        }
-        resetTestButton()
-    }
-
-    override fun onDestroy() {
-        cancelVoiceTest()
-        testExecutor.shutdownNow()
-        try {
-            testTts?.stop()
-            testTts?.shutdown()
-        } catch (_: Exception) {
-            // Ignore.
-        }
-        testTts = null
-        mainHandler.removeCallbacksAndMessages(null)
-        super.onDestroy()
+        Toast.makeText(this, "Sozlamalar saqlandi", Toast.LENGTH_SHORT).show()
+        finish()
     }
 }
