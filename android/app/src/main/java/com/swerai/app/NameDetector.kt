@@ -9,13 +9,16 @@ object NameDetector {
         Regex("(?:mening\\s+)?ismim\\s*[-—:,]?\\s*([A-Za-zÀ-ÖØ-öø-ÿʻ'’\\-]+)", RegexOption.IGNORE_CASE),
         Regex("\\bmen\\s+([A-Za-zÀ-ÖØ-öø-ÿʻ'’\\-]+?)(?:man|miz)\\b", RegexOption.IGNORE_CASE),
         Regex("meni\\s+([A-Za-zÀ-ÖØ-öø-ÿʻ'’\\-]+)\\s+deb\\s+chaqir", RegexOption.IGNORE_CASE),
-        Regex("chaqir\\s+meni\\s+([A-Za-zÀ-ÖØ-öø-ÿʻ'’\\-]+)", RegexOption.IGNORE_CASE)
+        Regex("([A-Za-zÀ-ÖØ-öø-ÿʻ'’\\-]+)\\s+deb\\s+chaqir", RegexOption.IGNORE_CASE),
+        Regex("chaqir\\s+(?:meni\\s+)?([A-Za-zÀ-ÖØ-öø-ÿʻ'’\\-]+)", RegexOption.IGNORE_CASE),
+        Regex("(?:ismim|nomim)\\s*[-—:,]?\\s*([A-Za-zÀ-ÖØ-öø-ÿʻ'’\\-]+)", RegexOption.IGNORE_CASE)
     )
 
     private val stopwords = setOf(
         "yoq", "yo'q", "bilmayman", "aytmayman", "aytaman", "keyin", "hozir", "sen",
         "siz", "men", "u", "bu", "ha", "ok", "xop", "yaxshi", "rahmat", "salom",
-        "assalomu", "alaykum", "kim", "nima", "qanday", "ishlamaydi", "kerak"
+        "assalomu", "alaykum", "kim", "nima", "qanday", "ishlamaydi", "kerak",
+        "freebuff", "foydalanuvchi", "user"
     )
 
     private val wordRegex = Regex("[A-Za-zÀ-ÖØ-öø-ÿʻ'’\\-]+")
