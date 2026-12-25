@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">SWER-AI</string>
     <string name="settings_title">Sozlamalar</string>
+    <string name="accessibility_service_description">SWER-AI ekrandagi matnni o\u2018qishi uchun ruxsat. Bu xizmat faqat siz so\u2018raganda ekran matnini o\u2018qiydi.</string>
+    <string name="wake_word_service_label">SWER-AI uyg\u2018otish so\u2018zi</string>
 </resources>
