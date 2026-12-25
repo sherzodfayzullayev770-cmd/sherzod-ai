@@ -57,13 +57,13 @@ jobs:
           test -f "$APK"
           cp "$APK" SWER-AI-android-debug.apk
           ls -lh SWER-AI-android-debug.apk
-          TAG=android-v1.13
+          TAG=android-v1.14
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" SWER-AI-android-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" SWER-AI-android-debug.apk \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "SWER-AI Android 1.13 (debug APK)" \
-              --notes "SWER-AI Android ilovasining 1.12-versiyasi (debug APK). Groq va OpenRouter modellari tuzatildi: eski model nomlari o‘rniga hozir ishlaydiganlari qo‘yildi (Groq: openai/gpt-oss-120b va gpt-oss-20b, OpenRouter: openrouter/free va boshqa bepul modellar). Model topilmasa, ilova o‘zi keyingi modelga o‘tadi. 1.11 dagi OpenRouter va Groq, 1.10 dagi o‘zbekcha ovoz, 1.9 dagi rasm va kalitlar saqlanadi. Yuklab olish uchun SWER-AI-android-debug.apk faylini bosing."
+              --title "SWER-AI Android 1.14 (debug APK)" \
+              --notes "SWER-AI Android 1.14: Jarvis uslubidagi imkoniyatlar — uyg'otish so'zi, uzluksiz ovozli suhbat, ovozli buyruqlar (qo'ng'iroq, SMS/WhatsApp, budilnik/eslatma, ilova ochish, musiqa, vaqt/ob-havo, veb-qidiruv, ekran matnini o'qish), accessibility, sozlamalar. Versiya 1.14, versionCode 15."
           fi
