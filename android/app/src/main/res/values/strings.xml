@@ -1,1 +1,6 @@
-PLACEHOLDER
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SWER-AI</string>
+    <string name="settings_title">Sozlamalar</string>
+    <string name="accessibility_service_description">SWER-AI ekran matnini o\'qish va buyruqlarni bajarish uchun</string>
+</resources>
