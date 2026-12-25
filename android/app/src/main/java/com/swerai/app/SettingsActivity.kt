@@ -23,7 +23,6 @@ import java.util.concurrent.Executors
 
 class SettingsActivity : AppCompatActivity() {
 
-    private lateinit var userNameEdit: EditText
     private lateinit var apiKeyEdit: EditText
     private lateinit var openaiKeyEdit: EditText
     private lateinit var deepseekKeyEdit: EditText
@@ -51,9 +50,6 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var clearButton: TextView
     private lateinit var backButton: ImageButton
     private lateinit var openKeySiteButton: TextView
-    private lateinit var wakeWordToggle: CheckBox
-    private lateinit var continuousToggle: CheckBox
-    private lateinit var accessibilityLink: TextView
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val testExecutor = Executors.newSingleThreadExecutor()
@@ -68,7 +64,6 @@ class SettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
 
-        userNameEdit = findViewById(R.id.userNameEdit)
         apiKeyEdit = findViewById(R.id.apiKeyEdit)
         openaiKeyEdit = findViewById(R.id.openaiKeyEdit)
         deepseekKeyEdit = findViewById(R.id.deepseekKeyEdit)
@@ -96,13 +91,7 @@ class SettingsActivity : AppCompatActivity() {
         clearButton = findViewById(R.id.clearButton)
         backButton = findViewById(R.id.backButton)
         openKeySiteButton = findViewById(R.id.openKeySiteButton)
-        wakeWordToggle = findViewById(R.id.wakeWordToggle)
-        continuousToggle = findViewById(R.id.continuousToggle)
-        accessibilityLink = findViewById(R.id.accessibilityLink)
 
-        userNameEdit.setText(Prefs.getUserName(this))
-        wakeWordToggle.isChecked = Prefs.isWakeWordEnabled(this)
-        continuousToggle.isChecked = Prefs.isContinuousConversationEnabled(this)
         apiKeyEdit.setText(Prefs.getApiKey(this))
         apiKeyEdit.setSelection(apiKeyEdit.text.length)
         openaiKeyEdit.setText(Prefs.getApiKeyFor(this, Prefs.PROVIDER_OPENAI))
@@ -133,9 +122,6 @@ class SettingsActivity : AppCompatActivity() {
         saveButton.setOnClickListener { saveKey() }
         clearButton.setOnClickListener { confirmClearKey() }
         openKeySiteButton.setOnClickListener { openKeySite() }
-        accessibilityLink.setOnClickListener {
-            try { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) { }
-        }
         testVoiceButton.setOnClickListener { testVoice() }
         val voiceModeListener = View.OnClickListener {
             Prefs.setVoiceMode(
@@ -198,10 +184,6 @@ class SettingsActivity : AppCompatActivity() {
             modelEdit.requestFocus()
             return
         }
-        Prefs.setUserName(this, userNameEdit.text.toString().trim())
-        Prefs.setWakeWordEnabled(this, wakeWordToggle.isChecked)
-        Prefs.setContinuousConversationEnabled(this, continuousToggle.isChecked)
-        if (wakeWordToggle.isChecked) WakeWordService.start(this) else WakeWordService.stop(this)
         Prefs.setApiKey(this, geminiKey)
         Prefs.setApiKeyFor(this, Prefs.PROVIDER_OPENAI, openaiKey)
         Prefs.setApiKeyFor(this, Prefs.PROVIDER_DEEPSEEK, deepseekKey)
@@ -263,12 +245,14 @@ class SettingsActivity : AppCompatActivity() {
         imm?.hideSoftInputFromWindow(apiKeyEdit.windowToken, 0)
     }
 
+    // ----- Voice selection and voice test ---------------------------------
+
     private fun selectVoice(voice: String) {
         when (GeminiTts.normalizeVoice(voice)) {
             "Puck" -> voicePuck.isChecked = true
             "Charon" -> voiceCharon.isChecked = true
             "Aoede" -> voiceAoede.isChecked = true
-            else -> voiceCharon.isChecked = true
+            else -> voiceKore.isChecked = true
         }
     }
 

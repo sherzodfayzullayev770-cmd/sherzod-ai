@@ -2,6 +2,10 @@ package com.swerai.app
 
 import android.content.Context
 
+/**
+ * Simple on-device storage. The Gemini API key is never hardcoded and is
+ * stored only in this app's private SharedPreferences.
+ */
 object Prefs {
     private const val FILE_NAME = "swer_ai_prefs"
     private const val K_API_KEY = "gemini_api_key"
@@ -22,8 +26,6 @@ object Prefs {
     private const val K_VOICE_MODE = "voice_mode"
     private const val K_TTS_VOICE = "tts_voice"
     private const val K_TTS_MODEL = "tts_model"
-    private const val K_WAKE_WORD_ENABLED = "wake_word_enabled"
-    private const val K_CONTINUOUS_CONVERSATION = "continuous_conversation"
 
     const val VOICE_GEMINI = "gemini"
     const val VOICE_PHONE = "phone"
@@ -139,6 +141,7 @@ object Prefs {
         prefs(context).edit().putString(K_TTS_VOICE, voice.trim()).apply()
     }
 
+    /** Last Gemini TTS model that worked for this key. Empty means "find it again". */
     fun getTtsModel(context: Context): String =
         prefs(context).getString(K_TTS_MODEL, "").orEmpty().trim()
 
@@ -155,20 +158,6 @@ object Prefs {
 
     fun getUserName(context: Context): String =
         prefs(context).getString(K_USER_NAME, "").orEmpty().trim()
-
-    fun isWakeWordEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(K_WAKE_WORD_ENABLED, false)
-
-    fun setWakeWordEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(K_WAKE_WORD_ENABLED, enabled).apply()
-    }
-
-    fun isContinuousConversationEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(K_CONTINUOUS_CONVERSATION, false)
-
-    fun setContinuousConversationEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(K_CONTINUOUS_CONVERSATION, enabled).apply()
-    }
 
     fun setUserName(context: Context, name: String) {
         prefs(context).edit().putString(K_USER_NAME, name.trim()).apply()

@@ -5,6 +5,7 @@
     android:background="@drawable/bg_main"
     android:orientation="vertical">
 
+    <!-- Top bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -64,10 +65,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="Android ilovasi • 1.14-versiya"
+                android:text="Android ilovasi • 1.6-versiya"
                 android:textColor="@color/muted"
                 android:textSize="12sp" />
 
+            <!-- Key card -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -79,35 +81,19 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="👤 Foydalanuvchi ismi"
-                    android:textColor="@color/text"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-
-                <EditText
-                    android:id="@+id/userNameEdit"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/bg_key_field"
-                    android:hint="Masalan: Sherzod"
-                    android:imeOptions="actionDone"
-                    android:importantForAutofill="no"
-                    android:inputType="textPersonName"
-                    android:maxLines="1"
-                    android:singleLine="true"
-                    android:textColor="@color/text"
-                    android:textColorHint="@color/muted"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
                     android:text="🔑 Gemini API kaliti"
                     android:textColor="@color/text"
                     android:textSize="17sp"
                     android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="SWER-AI javoblarini Gemini modeli orqali oladi. Buning uchun o'zingizning bepul Gemini API kalitingiz kerak. Kalit faqat shu telefonda saqlanadi."
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
 
                 <EditText
                     android:id="@+id/apiKeyEdit"
@@ -134,6 +120,15 @@
                     android:textColor="@color/text"
                     android:textSize="14sp"
                     android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="Bo'sh qoldirsangiz, ilova kalitingizga mos flash modelni o'zi tanlaydi va ishlamasa keyingi modelni sinaydi. Muayyan model kerak bo'lsa, nomini yozing (masalan: gemini-3.5-flash-lite)."
+                    android:textColor="@color/muted"
+                    android:textSize="12sp" />
 
                 <EditText
                     android:id="@+id/modelEdit"
@@ -192,7 +187,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:lineSpacingExtra="3dp"
-                    android:text="Gemini ovozi tabiiyroq eshitiladi. U ishlamasa, ilova telefon ovoziga o'zi o'tadi."
+                    android:text="Gemini ovozi tabiiyroq eshitiladi. U ishlamasa, ilova telefon ovoziga o'zi o'tadi. Gemini TTS modeli kalitingizga ochiq modellar orasidan avtomatik tanlanadi."
                     android:textColor="@color/muted"
                     android:textSize="12sp" />
 
@@ -217,7 +212,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:buttonTint="@color/accent_2"
-                        android:text="Kore"
+                        android:text="Kore (standart)"
                         android:textColor="@color/text"
                         android:textSize="13sp" />
 
@@ -235,7 +230,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:buttonTint="@color/accent_2"
-                        android:text="Charon (standart)"
+                        android:text="Charon"
                         android:textColor="@color/text"
                         android:textSize="13sp" />
 
@@ -520,76 +515,7 @@
                     android:visibility="gone" />
             </LinearLayout>
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_card"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🤖 Jarvis imkoniyatlari"
-                    android:textColor="@color/text"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <CheckBox
-                    android:id="@+id/wakeWordToggle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:buttonTint="@color/accent_2"
-                    android:text="Uyg'otish so'zi (SWER) yoqilgan"
-                    android:textColor="@color/text"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:lineSpacingExtra="3dp"
-                    android:text="Telefon qo'lda ushlanmaganda ham SWER deb chaqirilsa ilova uyg'onadi. Batareya ko'proq sarflanadi."
-                    android:textColor="@color/muted"
-                    android:textSize="12sp" />
-
-                <CheckBox
-                    android:id="@+id/continuousToggle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:buttonTint="@color/accent_2"
-                    android:text="Uzluksiz ovozli suhbat"
-                    android:textColor="@color/text"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:lineSpacingExtra="3dp"
-                    android:text="Javob berib bo'lgach ilova yana tinglaydi. To'xtatish uchun to'xta yoki bas deng."
-                    android:textColor="@color/muted"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/accessibilityLink"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp"
-                    android:text="♿ Ekrandagi matnni o'qish uchun Accessibility xizmatini yoqish"
-                    android:textColor="@color/accent_2"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
+            <!-- Help card -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
