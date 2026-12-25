@@ -481,6 +481,40 @@
                     android:textColor="@color/muted"
                     android:textSize="13sp" />
 
+                <CheckBox
+                    android:id="@+id/wakeWordCheck"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:buttonTint="@color/accent_2"
+                    android:text="\"SWER\" uyg'otish so'zini eshitish (fon rejimida)"
+                    android:textColor="@color/text"
+                    android:textSize="13sp" />
+
+                <CheckBox
+                    android:id="@+id/continuousVoiceCheck"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="@color/accent_2"
+                    android:text="Javobdan keyin yana tinglash (uzluksiz suhbat)"
+                    android:textColor="@color/text"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/accessibilityButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
+                    android:text="Ekran matnini o'qish ruxsati"
+                    android:textColor="@color/accent_2"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
                 <TextView
                     android:id="@+id/saveButton"
                     android:layout_width="match_parent"

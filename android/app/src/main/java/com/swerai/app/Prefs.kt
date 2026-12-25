@@ -26,6 +26,8 @@ object Prefs {
     private const val K_VOICE_MODE = "voice_mode"
     private const val K_TTS_VOICE = "tts_voice"
     private const val K_TTS_MODEL = "tts_model"
+    private const val K_CONTINUOUS_VOICE = "continuous_voice"
+    private const val K_WAKE_WORD = "wake_word_enabled"
 
     const val VOICE_GEMINI = "gemini"
     const val VOICE_PHONE = "phone"
@@ -161,5 +163,21 @@ object Prefs {
 
     fun setUserName(context: Context, name: String) {
         prefs(context).edit().putString(K_USER_NAME, name.trim()).apply()
+    }
+
+    /** After a spoken answer SWER-AI listens again, like a phone call. */
+    fun isContinuousVoice(context: Context): Boolean =
+        prefs(context).getBoolean(K_CONTINUOUS_VOICE, true)
+
+    fun setContinuousVoice(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(K_CONTINUOUS_VOICE, enabled).apply()
+    }
+
+    /** "SWER" wake word listening in the background. */
+    fun isWakeWordEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(K_WAKE_WORD, false)
+
+    fun setWakeWordEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(K_WAKE_WORD, enabled).apply()
     }
 }

@@ -16,8 +16,11 @@ import android.widget.ImageButton
 import android.widget.RadioButton
 import android.widget.TextView
 import android.widget.Toast
+import android.content.pm.PackageManager
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -50,6 +53,9 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var clearButton: TextView
     private lateinit var backButton: ImageButton
     private lateinit var openKeySiteButton: TextView
+    private lateinit var wakeWordCheck: CheckBox
+    private lateinit var continuousVoiceCheck: CheckBox
+    private lateinit var accessibilityButton: TextView
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val testExecutor = Executors.newSingleThreadExecutor()
@@ -91,6 +97,9 @@ class SettingsActivity : AppCompatActivity() {
         clearButton = findViewById(R.id.clearButton)
         backButton = findViewById(R.id.backButton)
         openKeySiteButton = findViewById(R.id.openKeySiteButton)
+        wakeWordCheck = findViewById(R.id.wakeWordCheck)
+        continuousVoiceCheck = findViewById(R.id.continuousVoiceCheck)
+        accessibilityButton = findViewById(R.id.accessibilityButton)
 
         apiKeyEdit.setText(Prefs.getApiKey(this))
         apiKeyEdit.setSelection(apiKeyEdit.text.length)
@@ -117,6 +126,42 @@ class SettingsActivity : AppCompatActivity() {
         selectVoice(GeminiTts.normalizeVoice(Prefs.getTtsVoice(this)))
         refreshCurrentVoiceText()
         refreshClearButton()
+
+        wakeWordCheck.isChecked = Prefs.isWakeWordEnabled(this)
+        continuousVoiceCheck.isChecked = Prefs.isContinuousVoice(this)
+
+        wakeWordCheck.setOnCheckedChangeListener { _, checked ->
+            Prefs.setWakeWordEnabled(this, checked)
+            if (checked) {
+                if (ContextCompat.checkSelfPermission(
+                        this,
+                        android.Manifest.permission.RECORD_AUDIO
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    ActivityCompat.requestPermissions(
+                        this,
+                        arrayOf(android.Manifest.permission.RECORD_AUDIO),
+                        2001
+                    )
+                } else {
+                    WakeWordService.start(this)
+                    Toast.makeText(this, "\"SWER\" so'zini kutyapman", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                WakeWordService.stop(this)
+            }
+        }
+
+        continuousVoiceCheck.setOnCheckedChangeListener { _, checked ->
+            Prefs.setContinuousVoice(this, checked)
+        }
+
+        accessibilityButton.setOnClickListener {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } catch (_: Exception) {
+            }
+        }
 
         backButton.setOnClickListener { finish() }
         saveButton.setOnClickListener { saveKey() }

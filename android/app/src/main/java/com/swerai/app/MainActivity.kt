@@ -13,6 +13,7 @@ import android.graphics.Shader
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.AlarmClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -26,6 +27,7 @@ import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -66,6 +68,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var imagePickerLauncher: androidx.activity.result.ActivityResultLauncher<android.content.Intent>
     private var isLoading = false
     private var isListening = false
+
+    /** Set when the last message came from the microphone: speak, then listen again. */
+    private var speakThenListen = false
+    private var voiceInput = false
 
     @Volatile
     private var selectedImageBase64: String = ""
@@ -154,6 +160,15 @@ class MainActivity : AppCompatActivity() {
                 ).show()
                 return
             }
+            val normalized = CommandRouter.normalize(text)
+            if (normalized in setOf("toxta", "tuxta", "bas", "stop")) {
+                speakThenListen = false
+                voiceInput = false
+                cancelSpeech()
+                Toast.makeText(this@MainActivity, "To'xtatildi", Toast.LENGTH_SHORT).show()
+                return
+            }
+            voiceInput = true
             inputEdit.setText(text)
             sendMessage(text)
         }
@@ -179,6 +194,13 @@ class MainActivity : AppCompatActivity() {
         setupButtons()
         refreshTtsIcon()
         refreshKeyUi()
+
+        if (Prefs.isWakeWordEnabled(this)) WakeWordService.start(this)
+
+        // Started by the "SWER" wake word: listen at once.
+        if (intent?.getBooleanExtra(EXTRA_VOICE_START, false) == true) {
+            mainHandler.postDelayed({ if (!isListening) onMicClick() }, 400)
+        }
 
         // First launch (or any launch without a key): explain setup first.
         if (savedInstanceState == null && Prefs.getApiKey(this).isEmpty()) {
@@ -407,6 +429,18 @@ class MainActivity : AppCompatActivity() {
                 // Calmer, more human-like phone voice.
                 engine.setSpeechRate(0.95f)
                 engine.setPitch(1.0f)
+                try {
+                    engine.setOnUtteranceProgressListener(
+                        object : android.speech.tts.UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {}
+                            override fun onDone(utteranceId: String?) {
+                                mainHandler.post { maybeAutoListen() }
+                            }
+                            override fun onError(utteranceId: String?) {}
+                        }
+                    )
+                } catch (_: Exception) {
+                }
                 isTtsReady = true
                 val pending = pendingSpeech
                 pendingSpeech = null
@@ -448,6 +482,7 @@ class MainActivity : AppCompatActivity() {
                 Prefs.setTtsModel(this, result.model)
                 if (token != speechToken) return@execute
                 GeminiTts.play(result.audio) { token != speechToken }
+                if (token == speechToken) mainHandler.post { maybeAutoListen() }
             } catch (e: Exception) {
                 if (token != speechToken) return@execute
                 mainHandler.post {
@@ -738,6 +773,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (isListening) stopListening()
+        speakThenListen = voiceInput
+        voiceInput = false
 
         appendMessage(ChatMessage(ChatStore.ROLE_USER, text.ifEmpty { "📷 Rasm" }))
         if (imageToSend.isNotEmpty()) clearImage()
@@ -839,6 +876,24 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+            is CommandAction.Call -> handleCall(requestId, command.contact)
+            is CommandAction.Sms -> handleMessage(requestId, command.contact, command.message, false)
+            is CommandAction.WhatsApp -> handleMessage(requestId, command.contact, command.message, true)
+            is CommandAction.Alarm -> handleAlarm(requestId, command.text)
+            CommandAction.Music -> handleMusic(requestId)
+            CommandAction.Time -> {
+                val cal = java.util.Calendar.getInstance()
+                val hh = String.format(Locale.ROOT, "%02d", cal.get(java.util.Calendar.HOUR_OF_DAY))
+                val mm = String.format(Locale.ROOT, "%02d", cal.get(java.util.Calendar.MINUTE))
+                onReply(requestId, "Hozir soat $hh:$mm", false)
+            }
+            CommandAction.ReadScreen -> handleReadScreen(requestId)
+            CommandAction.StopListening -> {
+                speakThenListen = false
+                setLoading(false)
+                removeTyping()
+                appendMessage(ChatMessage(ChatStore.ROLE_MODEL, "Mayli, to'xtadim."))
+            }
             is CommandAction.OpenApp -> {
                 executor.execute {
                     var found = AppFinder.find(this@MainActivity, command.query)
@@ -890,6 +945,176 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun handleCall(requestId: Int, contactName: String) {
+        val matches = ContactHelper.find(this, contactName)
+        if (matches.isEmpty()) {
+            onReply(requestId, "«$contactName» degan kontakt topilmadi. Ismni aniq ayting.", false)
+            return
+        }
+        if (matches.size > 1) {
+            val names = matches.take(3).joinToString(", ") { it.name }
+            onReply(requestId, "Bir nechta kontakt topildi: $names. Qaysi biriga qo'ng'iroq qilay?", false)
+            return
+        }
+        val match = matches.first()
+        if (!ContactHelper.canCall(this)) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.CALL_PHONE),
+                REQUEST_CALL_PHONE
+            )
+        }
+        keepSpeechOnPause = true
+        val ok = ContactHelper.dial(this, match.number)
+        if (!ok) {
+            keepSpeechOnPause = false
+            onReply(requestId, "Qo'ng'iroqni boshlab bo'lmadi.", false)
+            return
+        }
+        speakThenListen = false
+        onReply(requestId, "${match.name}ga qo'ng'iroq qilyapman", false)
+    }
+
+    private fun handleMessage(requestId: Int, contactName: String, message: String, whatsapp: Boolean) {
+        val matches = ContactHelper.find(this, contactName)
+        if (matches.isEmpty()) {
+            onReply(requestId, "«$contactName» degan kontakt topilmadi. Ismni aniq ayting.", false)
+            return
+        }
+        if (matches.size > 1) {
+            val names = matches.take(3).joinToString(", ") { it.name }
+            onReply(requestId, "Bir nechta kontakt topildi: $names. Qaysi biriga yozay?", false)
+            return
+        }
+        if (message.isBlank()) {
+            onReply(requestId, "Xabar matnini ayting. Masalan: «${matches.first().name}ga SMS: salom». ", false)
+            return
+        }
+        val match = matches.first()
+        val ok = if (whatsapp) {
+            ContactHelper.openWhatsApp(this, match.number, message)
+        } else {
+            if (!ContactHelper.canSms(this)) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.SEND_SMS),
+                    REQUEST_SEND_SMS
+                )
+            }
+            ContactHelper.sendSms(this, match.number, message)
+        }
+        if (!ok) {
+            onReply(requestId, "Xabarni yuborib bo'lmadi.", false)
+            return
+        }
+        val channel = if (whatsapp) "WhatsApp" else "SMS"
+        onReply(requestId, "${match.name}ga $channel yubordim: $message", false)
+    }
+
+    private fun handleAlarm(requestId: Int, text: String) {
+        val clean = text.trim()
+        var hour = -1
+        var minute = 0
+        Regex("(\\d{1,2})[:.](\\d{2})").find(clean)?.let { m ->
+            hour = m.groupValues[1].toIntOrNull() ?: -1
+            minute = m.groupValues[2].toIntOrNull() ?: 0
+        }
+        if (hour < 0) {
+            Regex("soat\\s+(\\d{1,2})").find(clean.lowercase(Locale.ROOT))?.let { m ->
+                hour = m.groupValues[1].toIntOrNull() ?: -1
+            }
+        }
+        if (hour < 0) {
+            Regex("(\\d{1,2})\\s*(daqiqa|minut)").find(clean.lowercase(Locale.ROOT))?.let { m ->
+                minute = m.groupValues[1].toIntOrNull() ?: 0
+            }
+            if (minute <= 0) {
+                onReply(requestId, "Soat nechida eslatay? Masalan: «soat 7 da eslat». ", false)
+                return
+            }
+            val cal = java.util.Calendar.getInstance()
+            cal.add(java.util.Calendar.MINUTE, minute)
+            hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+            minute = cal.get(java.util.Calendar.MINUTE)
+        }
+        if (hour !in 0..23) {
+            onReply(requestId, "Vaqtni tushunmadim. Masalan: «ertaga soat 7 da eslat». ", false)
+            return
+        }
+        val label = clean
+            .replace(Regex("soat\\s+\\d{1,2}"), "")
+            .replace(Regex("\\d{1,2}\\s*(daqiqa|minut)"), "")
+            .replace("da ", " ")
+            .trim()
+            .ifEmpty { "SWER-AI eslatmasi" }
+        try {
+            val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                putExtra(AlarmClock.EXTRA_HOUR, hour)
+                putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            onReply(requestId, "Budilnikni qo'yib bo'lmadi.", false)
+            return
+        }
+        val hh = String.format(Locale.ROOT, "%02d", hour)
+        val mm = String.format(Locale.ROOT, "%02d", minute)
+        onReply(requestId, "Eslatma qo'ydim: soat $hh:$mm — $label", false)
+    }
+
+    private fun handleMusic(requestId: Int) {
+        executor.execute {
+            val app = AppFinder.find(this@MainActivity, "musiqa")
+            var opened = false
+            if (app != null) {
+                keepSpeechOnPause = true
+                opened = AppFinder.open(this@MainActivity, app.packageName)
+            }
+            val label = app?.label
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (requestId != activeRequestId) return@post
+                if (opened && label != null) {
+                    speakThenListen = false
+                    onReply(requestId, "$label ochildi", false)
+                } else {
+                    keepSpeechOnPause = false
+                    onReply(requestId, "Musiqa ilovasi topilmadi.", false)
+                }
+            }
+        }
+    }
+
+    private fun handleReadScreen(requestId: Int) {
+        val screen = SwerAccessibilityService.lastScreenText.trim()
+        if (screen.isEmpty()) {
+            onReply(
+                requestId,
+                "Ekrandagi matnni o'qish uchun sozlamalarda ekran matnini o'qish ruxsatini yoqing.",
+                false
+            )
+            return
+        }
+        val short = if (screen.length > 900) screen.take(900) + "..." else screen
+        onReply(requestId, "Ekranda shunday yozilgan: $short", false)
+    }
+
+    /** Starts listening again after a spoken answer when voice mode is on. */
+    private fun maybeAutoListen() {
+        if (!speakThenListen) return
+        if (!isResumed || isFinishing || isDestroyed) return
+        if (isLoading) return
+        if (!Prefs.isContinuousVoice(this)) return
+        mainHandler.postDelayed({
+            if (isResumed && !isFinishing && !isDestroyed && !isLoading && !isListening) {
+                startListening()
+            }
+        }, 600)
     }
 
     private fun onReply(requestId: Int, reply: String, askNameNext: Boolean) {
@@ -1122,6 +1347,9 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQUEST_RECORD_AUDIO = 1001
+        private const val REQUEST_CALL_PHONE = 1002
+        private const val REQUEST_SEND_SMS = 1003
+        const val EXTRA_VOICE_START = "voice_start"
         private const val LOG_TAG = "SWER-AI"
     }
 }

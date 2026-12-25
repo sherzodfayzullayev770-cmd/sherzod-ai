@@ -6,6 +6,14 @@ import java.util.Locale
 sealed class CommandAction {
     data class OpenApp(val query: String) : CommandAction()
     data class Weather(val city: String) : CommandAction()
+    data class Call(val contact: String) : CommandAction()
+    data class Sms(val contact: String, val message: String) : CommandAction()
+    data class WhatsApp(val contact: String, val message: String) : CommandAction()
+    data class Alarm(val text: String) : CommandAction()
+    object Music : CommandAction()
+    object Time : CommandAction()
+    object ReadScreen : CommandAction()
+    object StopListening : CommandAction()
 }
 
 data class AppEntry(val label: String, val packageName: String)
@@ -356,10 +364,102 @@ object CommandRouter {
         val tokens = wordRegex.findAll(trimmed).map { it.value }.toList()
         if (tokens.isEmpty()) return null
 
+        parseVoiceCommand(trimmed, tokens)?.let { return it }
+
         if (isWeatherCommand(tokens)) {
             return CommandAction.Weather(extractCity(tokens))
         }
         parseOpenApp(tokens)?.let { return CommandAction.OpenApp(it) }
+        return null
+    }
+
+    // ----- Jarvis-style voice commands -------------------------------------
+
+    private val stopWords = setOf("toxta", "toxda", "bas", "stop", "tuxta")
+    private val callWords = setOf("qongiroq", "call")
+    private val smsWords = setOf("sms", "smsp")
+    private val waWords = setOf("whatsapp", "vatsap", "vatsapp")
+    private val alarmWords = setOf("eslat", "eslatma", "eslatib", "budilnik", "alarm")
+    private val musicWords = setOf("musiqa", "music")
+    private val nameParticles = listOf("ga", "ka", "qa", "ni", "dan", "ning")
+    private val messageFillers = setOf("xabar", "habar", "yoz", "yubor", "yuboring", "deb")
+
+    /** Removes the Uzbek case suffix from a spoken name: "Sherzodga" -> "Sherzod". */
+    private fun cleanName(raw: String): String {
+        var word = raw.trim('\'', ' ', ',', '.')
+        val lower = word.lowercase(Locale.ROOT)
+        for (suffix in nameParticles) {
+            if (word.length > suffix.length + 2 && lower.endsWith(suffix)) {
+                word = word.dropLast(suffix.length)
+                break
+            }
+        }
+        return word.trim('\'', ' ', ',', '.')
+    }
+
+    private fun nameBefore(tokens: List<String>, index: Int): String {
+        val parts = tokens.subList(0, index).filter {
+            val n = normalize(it)
+            n.isNotEmpty() && n !in politeTail && n !in smsWords && n !in waWords
+        }
+        if (parts.isEmpty()) return ""
+        return cleanName(parts.joinToString(" "))
+    }
+
+    private fun messageAfter(tokens: List<String>, index: Int, text: String): String {
+        val colon = text.indexOf(':')
+        if (colon >= 0) {
+            val rest = text.substring(colon + 1).trim()
+            if (rest.isNotEmpty()) return rest
+        }
+        val parts = tokens.drop(index + 1).filter { normalize(it) !in messageFillers }
+        return parts.joinToString(" ").trim()
+    }
+
+    private fun parseVoiceCommand(text: String, tokens: List<String>): CommandAction? {
+        val lower = tokens.map { normalize(it) }
+        if (lower.size <= 3 && lower.any { it in stopWords }) return CommandAction.StopListening
+
+        if (lower.any { it == "ekran" || it == "ekranda" || it == "ekrandagi" || it == "screen" } &&
+            lower.any { it == "oqi" || it == "oqib" || it == "oq" || it == "read" }
+        ) {
+            return CommandAction.ReadScreen
+        }
+
+        if (lower.any { it in musicWords } && lower.size <= 6) return CommandAction.Music
+
+        val alarmIndex = lower.indexOfFirst { it in alarmWords }
+        if (alarmIndex >= 0) return CommandAction.Alarm(text)
+
+        val callIndex = lower.indexOfFirst { it in callWords }
+        if (callIndex >= 1) {
+            val name = nameBefore(tokens, callIndex)
+            if (name.isNotBlank()) return CommandAction.Call(name)
+        }
+
+        val waIndex = lower.indexOfFirst { it in waWords }
+        if (waIndex >= 0) {
+            val name = nameBefore(tokens, waIndex)
+            if (name.isNotBlank()) {
+                return CommandAction.WhatsApp(name, messageAfter(tokens, waIndex, text))
+            }
+        }
+
+        val smsIndex = lower.indexOfFirst { it in smsWords }
+        if (smsIndex >= 0) {
+            val name = nameBefore(tokens, smsIndex)
+            if (name.isNotBlank()) {
+                return CommandAction.Sms(name, messageAfter(tokens, smsIndex, text))
+            }
+        }
+
+        if (lower.size <= 5 &&
+            lower.any { it == "vaqt" || it == "soat" || it == "time" } &&
+            lower.any { it == "necha" || it == "nechchi" || it == "qancha" }
+        ) {
+            return CommandAction.Time
+        }
+
         return null
     }
 
