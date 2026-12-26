@@ -10,7 +10,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +27,8 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -48,6 +53,8 @@ class WakeWordService : Service() {
 
         private const val MODE_WAKE = 0
         private const val MODE_COMMAND = 1
+        private const val SAMPLE_RATE = 16000
+        private const val FRAME_SAMPLES = 1600
 
         @Volatile
         private var instance: WakeWordService? = null
@@ -152,6 +159,18 @@ class WakeWordService : Service() {
     private var speechToken = 0
     private var speaking = false
     private var commandLangOverride: String? = null
+
+    // Own recorder path: records a short clip and asks Gemini what was said.
+    private var recorder: AudioRecord? = null
+    @Volatile
+    private var recordingActive = false
+    private val transcribeBusy = java.util.concurrent.atomic.AtomicInteger(0)
+    private val commandTimeoutRunnable = Runnable {
+        if (mode == MODE_COMMAND) {
+            mode = MODE_WAKE
+            if (!speaking) setStatus("Tinglayapman: \"SWER\" deng")
+        }
+    }
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -265,13 +284,14 @@ class WakeWordService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!listening && !pausedForMain && !speaking) startLoop()
+        if (!listening && !recordingActive && !pausedForMain && !speaking) startLoop()
         return START_STICKY
     }
 
     override fun onDestroy() {
         stopped = true
         listening = false
+        stopRecorder()
         instance = null
         speechToken++
         mainHandler.removeCallbacksAndMessages(null)
@@ -297,6 +317,7 @@ class WakeWordService : Service() {
         pausedForMain = true
         listening = false
         mode = MODE_WAKE
+        stopRecorder()
         mainHandler.removeCallbacksAndMessages(null)
         try {
             recognizer?.cancel()
@@ -306,7 +327,7 @@ class WakeWordService : Service() {
 
     private fun resumeLoop() {
         pausedForMain = false
-        if (stopped || speaking || listening) return
+        if (stopped || speaking || listening || recordingActive) return
         mode = MODE_WAKE
         restartSoon(300)
     }
@@ -385,6 +406,15 @@ class WakeWordService : Service() {
 
     private fun startLoop() {
         if (stopped || pausedForMain || speaking) return
+        if (Prefs.getApiKey(this).isNotEmpty()) {
+            startRecorderLoop()
+            return
+        }
+        startRecognizerLoop()
+    }
+
+    private fun startRecognizerLoop() {
+        if (stopped || pausedForMain || speaking) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             setStatus("Telefonda nutq tanish xizmati yo'q")
             stopSelf()
@@ -417,15 +447,15 @@ class WakeWordService : Service() {
 
     /** Restarts the mic after the recognizer has finished with it. */
     private fun restartLoop(delayMs: Long) {
-        if (stopped || pausedForMain || speaking) return
+        if (stopped || pausedForMain || speaking || recordingActive) return
         mainHandler.postDelayed({
-            if (stopped || pausedForMain || speaking || listening) return@postDelayed
+            if (stopped || pausedForMain || speaking || listening || recordingActive) return@postDelayed
             try {
                 recognizer?.cancel()
             } catch (_: Exception) {
             }
             mainHandler.postDelayed({
-                if (!stopped && !pausedForMain && !speaking && !listening) startLoop()
+                if (!stopped && !pausedForMain && !speaking && !listening && !recordingActive) startLoop()
             }, 150)
         }, delayMs)
     }
@@ -439,6 +469,221 @@ class WakeWordService : Service() {
             recognizer?.cancel()
         } catch (_: Exception) {
         }
+    }
+
+    // ----- Own recorder (AudioRecord) + Gemini transcription ----------------
+
+    private fun startRecorderLoop() {
+        if (stopped || pausedForMain || speaking || recordingActive) return
+        val minBuf = try {
+            AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        } catch (_: Exception) {
+            -1
+        }
+        val rec = try {
+            if (minBuf <= 0) null else AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minBuf * 2, FRAME_SAMPLES * 8)
+            )
+        } catch (_: Exception) {
+            null
+        }
+        if (rec == null || rec.state != AudioRecord.STATE_INITIALIZED) {
+            try {
+                rec?.release()
+            } catch (_: Exception) {
+            }
+            // No usable recorder: fall back to the phone's speech recognizer.
+            startRecognizerLoop()
+            return
+        }
+        recorder = rec
+        recordingActive = true
+        mode = MODE_WAKE
+        setStatus("Tinglayapman: \"SWER\" deng")
+        Thread {
+            var noise = 400.0
+            var capturing = false
+            var speechMs = 0
+            var silenceMs = 0
+            var totalMs = 0
+            var buffer = ByteArrayOutputStream()
+            val frame = ShortArray(FRAME_SAMPLES)
+            try {
+                rec.startRecording()
+                while (!stopped && recordingActive) {
+                    val n = rec.read(frame, 0, frame.size)
+                    if (n <= 0) continue
+                    val rms = rmsOf(frame, n)
+                    if (speaking || pausedForMain) {
+                        capturing = false
+                        continue
+                    }
+                    val thresh = maxOf(450.0, noise * 2.6)
+                    if (!capturing) {
+                        if (rms > thresh) {
+                            capturing = true
+                            speechMs = 0
+                            silenceMs = 0
+                            totalMs = 0
+                            buffer = ByteArrayOutputStream()
+                        } else {
+                            noise = noise * 0.96 + rms * 0.04
+                        }
+                    }
+                    if (capturing) {
+                        appendPcm(buffer, frame, n)
+                        val ms = n * 1000 / SAMPLE_RATE
+                        totalMs += ms
+                        if (rms > thresh * 0.8) {
+                            speechMs += ms
+                            silenceMs = 0
+                        } else {
+                            silenceMs += ms
+                        }
+                        if (silenceMs >= 650 || totalMs >= 9000) {
+                            capturing = false
+                            if (speechMs >= 250) submitClip(buffer.toByteArray())
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                try {
+                    rec.stop()
+                } catch (_: Exception) {
+                }
+                try {
+                    rec.release()
+                } catch (_: Exception) {
+                }
+            }
+        }.start()
+    }
+
+    private fun stopRecorder() {
+        recordingActive = false
+        mainHandler.removeCallbacks(commandTimeoutRunnable)
+        try {
+            recorder?.stop()
+        } catch (_: Exception) {
+        }
+        recorder = null
+    }
+
+    private fun submitClip(pcm: ByteArray) {
+        if (stopped || pausedForMain || speaking) return
+        if (transcribeBusy.get() > 0) return
+        if (Prefs.getApiKey(this).isEmpty()) return
+        transcribeBusy.incrementAndGet()
+        val wav = wavBase64(pcm)
+        setStatus("Tekshiryapman...")
+        executor.execute {
+            var text: String? = null
+            var err: String? = null
+            try {
+                text = GeminiAudio.transcribe(Prefs.getApiKey(this), wav)
+            } catch (e: Exception) {
+                err = e.message?.take(70) ?: "tarmoq"
+            }
+            transcribeBusy.decrementAndGet()
+            mainHandler.post {
+                if (stopped || pausedForMain) return@post
+                if (text == null) {
+                    setStatus("Xato: ${err ?: "tarmoq"}")
+                    mainHandler.postDelayed({
+                        if (mode == MODE_WAKE && !speaking && !stopped && !pausedForMain) {
+                            setStatus("Tinglayapman: \"SWER\" deng")
+                        }
+                    }, 4000)
+                    return@post
+                }
+                handleTranscript(text)
+            }
+        }
+    }
+
+    private fun handleTranscript(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty() || text == "-" || text == "\u2014") {
+            if (mode == MODE_WAKE && !speaking) setStatus("Tinglayapman: \"SWER\" deng")
+            return
+        }
+        setStatus("Eshitdim: $text")
+        if (mode == MODE_COMMAND) {
+            mainHandler.removeCallbacks(commandTimeoutRunnable)
+            mode = MODE_WAKE
+            commandRetries = 0
+            executeCommand(text, viaWakeWord = true)
+            return
+        }
+        if (containsWakeWord(text)) {
+            val rest = commandAfterWakeWord(text)
+            beep()
+            if (rest.isNotBlank()) {
+                executeCommand(rest, viaWakeWord = true)
+            } else {
+                enterCommandWait()
+            }
+        } else {
+            mainHandler.postDelayed({
+                if (mode == MODE_WAKE && !speaking && !stopped && !pausedForMain) {
+                    setStatus("Tinglayapman: \"SWER\" deng")
+                }
+            }, 900)
+        }
+    }
+
+    private fun enterCommandWait() {
+        if (stopped || pausedForMain) return
+        mode = MODE_COMMAND
+        setStatus("Buyruqni eshityapman...")
+        mainHandler.removeCallbacks(commandTimeoutRunnable)
+        mainHandler.postDelayed(commandTimeoutRunnable, 9000)
+    }
+
+    private fun rmsOf(frame: ShortArray, n: Int): Double {
+        var sum = 0.0
+        for (i in 0 until n) {
+            val v = frame[i].toDouble()
+            sum += v * v
+        }
+        return kotlin.math.sqrt(sum / n)
+    }
+
+    private fun appendPcm(out: ByteArrayOutputStream, frame: ShortArray, n: Int) {
+        val bytes = ByteArray(n * 2)
+        for (i in 0 until n) {
+            val v = frame[i].toInt()
+            bytes[i * 2] = (v and 0xFF).toByte()
+            bytes[i * 2 + 1] = ((v shr 8) and 0xFF).toByte()
+        }
+        out.write(bytes)
+    }
+
+    private fun wavBase64(pcm: ByteArray): String {
+        val total = pcm.size + 44
+        val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray())
+        header.putInt(total - 8)
+        header.put("WAVE".toByteArray())
+        header.put("fmt ".toByteArray())
+        header.putInt(16)
+        header.putShort(1)
+        header.putShort(1)
+        header.putInt(SAMPLE_RATE)
+        header.putInt(SAMPLE_RATE * 2)
+        header.putShort(2)
+        header.putShort(16)
+        header.put("data".toByteArray())
+        header.putInt(pcm.size)
+        val out = ByteArrayOutputStream()
+        out.write(header.array())
+        out.write(pcm)
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
     private fun handleWakeText(text: String, final: Boolean) {
@@ -635,6 +880,7 @@ class WakeWordService : Service() {
     private fun openMainWithText(text: String) {
         speaking = false
         pausedForMain = true
+        stopRecorder()
         try {
             val intent = Intent(this, MainActivity::class.java).apply {
                 addFlags(
