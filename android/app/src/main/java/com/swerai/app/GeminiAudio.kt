@@ -16,7 +16,21 @@ import java.net.URL
 object GeminiAudio {
 
     private const val BASE = "https://generativelanguage.googleapis.com"
-    private val MODELS = listOf("gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-flash-latest")
+    private val MODELS = listOf(
+        "gemini-flash-lite-latest",
+        "gemini-3.8-flash-lite",
+        "gemini-3.7-flash-lite",
+        "gemini-3.6-flash-lite",
+        "gemini-3.5-flash-lite",
+        "gemini-flash-latest",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite"
+    )
+
+    @Volatile
+    private var goodModel: String? = null
 
     private const val PROMPT =
         "You transcribe speech for an Uzbek user. The speaker speaks Uzbek (and sometimes English " +
@@ -30,11 +44,15 @@ object GeminiAudio {
     /** Returns the spoken text, or an empty string when nothing was said. */
     fun transcribe(apiKey: String, wavBase64: String): String {
         var lastError: Exception? = null
-        for (model in MODELS) {
+        val order = ArrayList<String>()
+        goodModel?.let { order.add(it) }
+        for (m in MODELS) if (m !in order) order.add(m)
+        for (model in order) {
             try {
                 val text = request(apiKey, model, wavBase64)
+                goodModel = model
                 val clean = text.trim().trim('"').trim()
-                if (clean.isEmpty() || clean == "-" || clean == "—") return ""
+                if (clean.isEmpty() || clean == "-" || clean == "\u2014") return ""
                 return clean
             } catch (e: Exception) {
                 lastError = e
