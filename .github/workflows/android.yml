@@ -57,7 +57,7 @@ jobs:
           test -f "$APK"
           cp "$APK" SWER-AI-android-debug.apk
           ls -lh SWER-AI-android-debug.apk
-          TAG=android-v1.20
+          TAG=android-v1.21
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" SWER-AI-android-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
           else

@@ -31,7 +31,9 @@ object CommandRouter {
 
     private val openVerbs = setOf(
         "och", "oching", "ochi", "ochib", "ochsin", "ochish", "ochamiz",
-        "yoq", "yoqing", "boshla", "boshlang", "tushir", "tushiring"
+        "yoq", "yoqing", "boshla", "boshlang", "tushir", "tushiring",
+        "open", "launch", "start", "run",
+        "открой", "откройте", "запусти", "запустите", "включи"
     )
 
     private val politeTail = setOf("iltimos", "bering", "ber", "qani", "menga", "tez", "hozir", "marhamat", "yana")
@@ -272,17 +274,17 @@ object CommandRouter {
             )
         ),
         SynonymGroup(
-            words = listOf("youtube", "ютуб", "ютьюб"),
+            words = listOf("youtube", "you tube", "yutub", "yu tub", "yutube", "ютуб", "ютьюб"),
             keywords = listOf("youtube"),
             packages = listOf("com.google.android.youtube")
         ),
         SynonymGroup(
-            words = listOf("instagram", "инстаграм", "insta"),
+            words = listOf("instagram", "insta", "instogram", "инстаграм"),
             keywords = listOf("instagram"),
             packages = listOf("com.instagram.android")
         ),
         SynonymGroup(
-            words = listOf("telegram", "телеграм", "телега"),
+            words = listOf("telegram", "telegramm", "telega", "телеграм", "телега"),
             keywords = listOf("telegram"),
             packages = listOf(
                 "org.telegram.messenger",
@@ -291,17 +293,17 @@ object CommandRouter {
             )
         ),
         SynonymGroup(
-            words = listOf("whatsapp", "ватсап", "вотсап", "whats app"),
+            words = listOf("whatsapp", "whats app", "vatsap", "vatsapp", "votsap", "ватсап", "вотсап"),
             keywords = listOf("whatsapp"),
             packages = listOf("com.whatsapp", "com.whatsapp.w4b")
         ),
         SynonymGroup(
-            words = listOf("facebook", "фейсбук", "fb"),
+            words = listOf("facebook", "feysbuk", "fesbuk", "фейсбук", "fb"),
             keywords = listOf("facebook"),
             packages = listOf("com.facebook.katana", "com.facebook.lite")
         ),
         SynonymGroup(
-            words = listOf("tiktok", "тикток", "tik tok"),
+            words = listOf("tiktok", "tik tok", "tiktok", "тикток"),
             keywords = listOf("tiktok"),
             packages = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
         ),
@@ -598,6 +600,18 @@ object CommandRouter {
         return head + trimmed.drop(1).lowercase(Locale.ROOT)
     }
 
+    /** Rough sound key: drops vowels, folds w/v, so "yutub" and "youtube" match. */
+    private fun soundSkeleton(value: String): String {
+        val sb = StringBuilder()
+        for (ch in value.lowercase(Locale.ROOT)) {
+            if (ch !in 'a'..'z' && ch !in '0'..'9') continue
+            if (ch in "aeiou") continue
+            val c = if (ch == 'w') 'v' else ch
+            if (sb.isEmpty() || sb.last() != c) sb.append(c)
+        }
+        return sb.toString()
+    }
+
     /** Lowercase, removes accents and apostrophes, keeps letters and digits (Latin and Cyrillic). */
     fun normalize(value: String): String {
         val lowered = transliterateCyrillic(value).lowercase(Locale.ROOT)
@@ -671,6 +685,8 @@ object CommandRouter {
                     kw.length >= 3 && label.contains(kw) -> 80
                     pkg == kw -> 85
                     kw.length >= 4 && pkg.contains(kw) -> 40
+                    kw.length >= 4 && label.length >= 4 && soundSkeleton(kw) == soundSkeleton(label) -> 85
+                    kw.length >= 4 && label.length >= 4 && soundSkeleton(label).startsWith(soundSkeleton(kw)) -> 82
                     else -> 0
                 }
                 if (s > score) score = s

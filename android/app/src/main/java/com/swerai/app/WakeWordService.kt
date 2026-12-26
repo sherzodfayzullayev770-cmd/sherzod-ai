@@ -784,6 +784,9 @@ class WakeWordService : Service() {
                 val loose = CommandRouter.openQueryLoose(text)
                 if (loose != null) {
                     runOpenApp(loose)
+                } else if (text.trim().split(Regex("\\s+")).size <= 3 && AppFinder.find(this, text) != null) {
+                    // Just the app name: "swer youtube", "swer kamera".
+                    runOpenApp(text)
                 } else {
                     openMainWithText(text)
                 }
