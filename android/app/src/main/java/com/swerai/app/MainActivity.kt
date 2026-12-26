@@ -254,7 +254,10 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         isResumed = false
-        if (Prefs.isWakeWordEnabled(this)) WakeWordService.resumeAfterMain()
+        if (Prefs.isWakeWordEnabled(this)) {
+            // Restart the listener if the system stopped it while the app was open.
+            if (WakeWordService.isRunning()) WakeWordService.resumeAfterMain() else WakeWordService.start(this)
+        }
         if (isListening) {
             try {
                 speechRecognizer?.cancel()

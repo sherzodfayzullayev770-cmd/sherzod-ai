@@ -482,6 +482,38 @@ class SettingsActivity : AppCompatActivity() {
         resetTestButton()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Self-heal: if the setting is on but the listener is not running, start it.
+        if (Prefs.isWakeWordEnabled(this) && ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            WakeWordService.start(this)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 2001) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                WakeWordService.start(this)
+                Toast.makeText(this, "\"SWER\" so'zini kutyapman", Toast.LENGTH_SHORT).show()
+            } else {
+                Prefs.setWakeWordEnabled(this, false)
+                wakeWordCheck.isChecked = false
+                Toast.makeText(this, "Mikrofon ruxsati kerak", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     override fun onDestroy() {
         cancelVoiceTest()
         testExecutor.shutdownNow()

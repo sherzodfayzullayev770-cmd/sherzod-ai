@@ -41,7 +41,10 @@ class WakeWordService : Service() {
     companion object {
         private const val CHANNEL_ID = "swer_wake_word"
         private const val NOTIFICATION_ID = 77
-        private val WAKE_WORDS = listOf("swer", "sver", "swar", "swerai", "swear", "suer", "sever")
+        private val WAKE_WORDS = listOf(
+            "swer", "swerai", "sweray", "sver", "swar", "svar", "suer", "sweer", "swear",
+            "sware", "swere", "sweir", "sever", "sewer", "svir", "esver", "aswer", "swaer"
+        )
 
         private const val MODE_WAKE = 0
         private const val MODE_COMMAND = 1
@@ -60,6 +63,12 @@ class WakeWordService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, WakeWordService::class.java))
+        }
+
+        /** True while the background listener is alive. */
+        fun isRunning(): Boolean {
+            val svc = instance ?: return false
+            return !svc.stopped
         }
 
         /** Called when MainActivity comes to the front: the screen's own mic takes over. */
@@ -90,12 +99,35 @@ class WakeWordService : Service() {
             for ((i, part) in parts.withIndex()) {
                 val n = CommandRouter.normalize(part)
                 if (n.isEmpty()) continue
-                if (n == "swer" || WAKE_WORDS.any { n == it || n.startsWith(it) }) {
+                if (n == "swer" || WAKE_WORDS.any { n == it || n.startsWith(it) } || looksLikeSwer(n)) {
                     // "SWER-AI" and "SWERAI" are one word, so it ends after it.
                     return i + 1
                 }
             }
             return -1
+        }
+
+        /** A short word one typo away from "swer", as speech engines often return. */
+        private fun looksLikeSwer(word: String): Boolean {
+            if (word.length !in 3..6) return false
+            if (word.any { it !in 'a'..'z' }) return false
+            if (!word.startsWith("s")) return false
+            return editDistance(word, "swer") <= 1
+        }
+
+        private fun editDistance(a: String, b: String): Int {
+            val dp = IntArray(b.length + 1) { it }
+            for (i in 1..a.length) {
+                var prev = dp[0]
+                dp[0] = i
+                for (j in 1..b.length) {
+                    val tmp = dp[j]
+                    val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                    dp[j] = minOf(dp[j] + 1, dp[j - 1] + 1, prev + cost)
+                    prev = tmp
+                }
+            }
+            return dp[b.length]
         }
     }
 
@@ -110,6 +142,7 @@ class WakeWordService : Service() {
     private var commandRetries = 0
     private var speechToken = 0
     private var speaking = false
+    private var commandLangOverride: String? = null
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -162,7 +195,13 @@ class WakeWordService : Service() {
             listening = false
             if (mode == MODE_COMMAND) {
                 // Silence or a network hiccup while waiting for the command.
-                if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                    error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+                ) {
+                    commandLangOverride = "en-US"
+                    mode = MODE_WAKE
+                    restartSoon(300)
+                } else if (error == SpeechRecognizer.ERROR_NO_MATCH ||
                     error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                 ) {
                     commandRetries++
@@ -181,6 +220,14 @@ class WakeWordService : Service() {
                     mode = MODE_WAKE
                     restartSoon(1200)
                 }
+                return
+            }
+            if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+            ) {
+                // The device has no recognizer for that language: try English.
+                commandLangOverride = "en-US"
+                restartSoon(600)
                 return
             }
             restartSoon(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else 1000)
@@ -308,7 +355,7 @@ class WakeWordService : Service() {
         }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500)
@@ -386,7 +433,7 @@ class WakeWordService : Service() {
             if (stopped || pausedForMain || speaking || mode != MODE_COMMAND) return@postDelayed
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, commandLanguage())
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200)
@@ -407,6 +454,12 @@ class WakeWordService : Service() {
                 restartSoon(1500)
             }
         }, 250)
+    }
+
+    private fun commandLanguage(): String {
+        commandLangOverride?.let { return it }
+        val loc = Locale.getDefault()
+        return if (loc.language.equals("uz", true)) "en-US" else loc.toLanguageTag()
     }
 
     private fun beep() {

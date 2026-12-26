@@ -573,7 +573,7 @@ object CommandRouter {
 
     /** Lowercase, removes accents and apostrophes, keeps letters and digits (Latin and Cyrillic). */
     fun normalize(value: String): String {
-        val lowered = value.lowercase(Locale.ROOT)
+        val lowered = transliterateCyrillic(value).lowercase(Locale.ROOT)
             .replace('’', '\'')
             .replace('‘', '\'')
             .replace('ʻ', '\'')
@@ -581,6 +581,34 @@ object CommandRouter {
         val folded = Normalizer.normalize(lowered, Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"), "")
         return folded.replace(Regex("[^\\p{L}\\p{N}]"), "")
+    }
+
+    private val CYRILLIC_MAP = mapOf(
+        'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e",
+        'ё' to "yo", 'ж' to "j", 'з' to "z", 'и' to "i", 'й' to "y", 'к' to "k",
+        'л' to "l", 'м' to "m", 'н' to "n", 'о' to "o", 'п' to "p", 'р' to "r",
+        'с' to "s", 'т' to "t", 'у' to "u", 'ф' to "f", 'х' to "x", 'ц' to "ts",
+        'ч' to "ch", 'ш' to "sh", 'щ' to "sh", 'ъ' to "", 'ы' to "i", 'ь' to "",
+        'э' to "e", 'ю' to "yu", 'я' to "ya", 'ў' to "o", 'ғ' to "g", 'қ' to "q",
+        'ҳ' to "h"
+    )
+
+    /** Turns Russian/Cyrillic speech results into Latin so Uzbek commands still match. */
+    fun transliterateCyrillic(value: String): String {
+        if (value.none { it in '\u0400'..'\u04FF' }) return value
+        val sb = StringBuilder()
+        for (ch in value) {
+            val lower = ch.lowercaseChar()
+            val mapped = CYRILLIC_MAP[lower]
+            if (mapped == null) {
+                sb.append(ch)
+            } else if (ch.isUpperCase()) {
+                sb.append(mapped.replaceFirstChar { it.uppercaseChar() })
+            } else {
+                sb.append(mapped)
+            }
+        }
+        return sb.toString()
     }
 
     /**
