@@ -99,12 +99,21 @@ class WakeWordService : Service() {
             for ((i, part) in parts.withIndex()) {
                 val n = CommandRouter.normalize(part)
                 if (n.isEmpty()) continue
-                if (n == "swer" || WAKE_WORDS.any { n == it || n.startsWith(it) } || looksLikeSwer(n)) {
+                if (n == "swer" || WAKE_WORDS.any { n == it || n.startsWith(it) } || looksLikeSwer(n) || looksLikeWakeSound(n)) {
                     // "SWER-AI" and "SWERAI" are one word, so it ends after it.
                     return i + 1
                 }
             }
             return -1
+        }
+
+        /** Speech engines rarely spell "SWER" the same way; any short "sw"/"sv" word counts. */
+        private fun looksLikeWakeSound(word: String): Boolean {
+            if (word.length !in 3..8) return false
+            if (word.any { it !in 'a'..'z' }) return false
+            if (word.startsWith("sw") || word.startsWith("sv")) return true
+            if (word.startsWith("esw") || word.startsWith("esv")) return true
+            return false
         }
 
         /** A short word one typo away from "swer", as speech engines often return. */
@@ -161,6 +170,7 @@ class WakeWordService : Service() {
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
                 .orEmpty()
+            if (text.isNotBlank()) setStatus("Eshitdim: $text")
             if (mode == MODE_WAKE) handleWakeText(text, final = false)
         }
 
@@ -170,6 +180,7 @@ class WakeWordService : Service() {
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
                 .orEmpty()
+            setStatus(if (text.isBlank()) "Tinglayapman..." else "Eshitdim: $text")
             if (mode == MODE_COMMAND) {
                 if (text.isNotBlank()) {
                     commandRetries = 0
@@ -193,6 +204,7 @@ class WakeWordService : Service() {
 
         override fun onError(error: Int) {
             listening = false
+            setStatus("Tinglayapman... (xato $error)")
             if (mode == MODE_COMMAND) {
                 // Silence or a network hiccup while waiting for the command.
                 if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
@@ -340,11 +352,41 @@ class WakeWordService : Service() {
         }
     }
 
+    // ----- Status shown in the foreground notification ----------------------
+
+    private fun setStatus(text: String) {
+        try {
+            val manager = getSystemService(NotificationManager::class.java) ?: return
+            val openIntent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val pending = PendingIntent.getActivity(
+                this,
+                0,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setContentTitle("SWER-AI")
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setOngoing(true)
+                .setContentIntent(pending)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setOnlyAlertOnce(true)
+                .build()
+            manager.notify(NOTIFICATION_ID, notification)
+        } catch (_: Exception) {
+        }
+    }
+
     // ----- Wake word listening ---------------------------------------------
 
     private fun startLoop() {
         if (stopped || pausedForMain || speaking) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            setStatus("Telefonda nutq tanish xizmati yo'q")
             stopSelf()
             return
         }
@@ -365,8 +407,10 @@ class WakeWordService : Service() {
             recognizer?.startListening(intent)
             listening = true
             wakeHeard = false
+            setStatus("Tinglayapman: \"SWER\" deng")
         } catch (_: Exception) {
             listening = false
+            setStatus("Tinglashni boshlab bo'lmadi")
             restartSoon(2000)
         }
     }
