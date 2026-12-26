@@ -202,15 +202,47 @@ class MainActivity : AppCompatActivity() {
             mainHandler.postDelayed({ if (!isListening) onMicClick() }, 400)
         }
 
+        // A command handed over by the background wake word listener.
+        val handedText = intent?.getStringExtra(EXTRA_VOICE_TEXT)
+        if (!handedText.isNullOrBlank()) {
+            mainHandler.postDelayed({
+                runHandedVoiceText(handedText, voice = true)
+            }, 500)
+        }
+
         // First launch (or any launch without a key): explain setup first.
         if (savedInstanceState == null && Prefs.getApiKey(this).isEmpty()) {
             openSettings()
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val handedText = intent.getStringExtra(EXTRA_VOICE_TEXT)
+        if (!handedText.isNullOrBlank()) {
+            mainHandler.postDelayed({
+                runHandedVoiceText(handedText, voice = true)
+            }, 500)
+        }
+    }
+
+    /** Runs a command that came from the background wake word listener. */
+    private fun runHandedVoiceText(text: String, voice: Boolean) {
+        if (isFinishing || isDestroyed) return
+        if (isLoading) {
+            mainHandler.postDelayed({ runHandedVoiceText(text, voice) }, 400)
+            return
+        }
+        voiceInput = voice
+        inputEdit.setText(text)
+        sendMessage(text)
+    }
+
     override fun onResume() {
         super.onResume()
         isResumed = true
+        WakeWordService.pauseForMain()
         refreshKeyUi()
         val pending = pendingSpeech
         if (pending != null) {
@@ -222,6 +254,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         isResumed = false
+        if (Prefs.isWakeWordEnabled(this)) WakeWordService.resumeAfterMain()
         if (isListening) {
             try {
                 speechRecognizer?.cancel()
@@ -936,7 +969,7 @@ class MainActivity : AppCompatActivity() {
                         keepSpeechOnPause = true
                         val opened = AppFinder.open(this@MainActivity, app.packageName)
                         if (opened) {
-                            onReply(requestId, "${app.label} ochildi", false)
+                            onReply(requestId, "Ochdim: ${app.label}", false)
                         } else {
                             keepSpeechOnPause = false
                             onReply(requestId, "${app.label} ilovasini ochib bo'lmadi.", false)
@@ -1350,6 +1383,7 @@ class MainActivity : AppCompatActivity() {
         private const val REQUEST_CALL_PHONE = 1002
         private const val REQUEST_SEND_SMS = 1003
         const val EXTRA_VOICE_START = "voice_start"
+        const val EXTRA_VOICE_TEXT = "voice_text"
         private const val LOG_TAG = "SWER-AI"
     }
 }
