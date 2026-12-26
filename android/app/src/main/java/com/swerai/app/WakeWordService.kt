@@ -780,7 +780,14 @@ class WakeWordService : Service() {
             CommandAction.StopListening -> {
                 speakReply("Mayli, to'xtadim")
             }
-            else -> openMainWithText(text)
+            else -> {
+                val loose = CommandRouter.openQueryLoose(text)
+                if (loose != null) {
+                    runOpenApp(loose)
+                } else {
+                    openMainWithText(text)
+                }
+            }
         }
     }
 

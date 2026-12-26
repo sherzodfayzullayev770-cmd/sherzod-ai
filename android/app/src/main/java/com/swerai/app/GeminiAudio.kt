@@ -19,9 +19,12 @@ object GeminiAudio {
     private val MODELS = listOf("gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-flash-latest")
 
     private const val PROMPT =
-        "Transcribe the speech in this audio. The speaker may speak Uzbek or English, " +
-            "and may say the wake word \"SWER\" (sounds like \"sver\" or \"suer\"). " +
-            "Write the words in Latin letters only. Reply with only the spoken words. " +
+        "You transcribe speech for an Uzbek user. The speaker speaks Uzbek (and sometimes English " +
+            "words like instagram, telegram, whatsapp or youtube). Transcribe word for word in the " +
+            "Uzbek Latin alphabet, exactly as spoken. Do not translate. Do not answer the question. " +
+            "Do not correct the words. The wake word \"SWER\" may sound like sver, suer or swear: " +
+            "write it as swer. Example: \"swer instagram och\" stays \"swer instagram och\". " +
+            "Reply with only the transcribed words, with no quotes or notes. " +
             "If there is no clear speech, reply with a single dash: -"
 
     /** Returns the spoken text, or an empty string when nothing was said. */

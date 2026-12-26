@@ -500,6 +500,33 @@ object CommandRouter {
         return if (isKnownAppQuery(query)) query else null
     }
 
+    /**
+     * Like parseOpenApp, but accepts any app name, even one missing from the
+     * built-in dictionary. Used for spoken commands after the wake word.
+     */
+    fun openQueryLoose(text: String): String? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return null
+        val tokens = wordRegex.findAll(trimmed).map { it.value }.toList()
+        if (tokens.isEmpty() || tokens.size > 7) return null
+        val lowers = tokens.map { normalize(it) }
+        val verbIndex = lowers.indexOfFirst { it in openVerbs }
+        if (verbIndex <= 0) return null
+        val tail = lowers.subList(verbIndex + 1, lowers.size)
+        if (tail.any { it !in politeTail }) return null
+        val words = tokens.subList(0, verbIndex).mapNotNull { raw ->
+            var word = raw.trim('\'')
+            if (word.length > 3 && word.lowercase(Locale.ROOT).endsWith("ni")) {
+                word = word.dropLast(2)
+            }
+            word = word.trim('\'')
+            val lower = word.lowercase(Locale.ROOT)
+            if (word.length < 2 || lower in appFillers) null else word
+        }
+        if (words.isEmpty()) return null
+        return words.joinToString(" ")
+    }
+
     fun isKnownAppQuery(query: String): Boolean {
         val words = queryWords(query)
         if (words.isEmpty()) return false
