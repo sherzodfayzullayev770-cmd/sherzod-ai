@@ -1,6 +1,6 @@
 package com.swerai.app
 
-import android.app.AlarmClock
+import android.provider.AlarmClock
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
