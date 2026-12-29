@@ -12,7 +12,7 @@ from swer_ai import (APP_NAME, BG, PANEL, CARD, BORDER, TEXT, MUTED, ACCENT, FON
 from swer_dialogs import center, label, button, ask_name_dialog, open_settings_dialog
 from swer_assist import is_wake_phrase, strip_wake, match_app_command, launch_app, speak
 
-WAKE_HINT = "Uyg'onish uchun «SWER men keldim» deb yozing."
+WAKE_HINT = "Uyg'onish uchun «SWER men keldim» deb yozing yoki «Uyg'onish» tugmasini bosing (F9 yoki Ctrl+Space ham ishlaydi)."
 
 
 class SwerApp(object):
@@ -51,8 +51,9 @@ class SwerApp(object):
         btns.pack(side="right", padx=14, pady=8)
         self.awake_label = tk.Label(btns, text="Kutish", bg=PANEL, fg=MUTED, font=(FONT, 9))
         self.awake_label.pack(side="left", padx=(0, 10))
+        button(btns, "Uyg'onish", self.wake_from_key, True).pack(side="left", padx=(0, 8))
         button(btns, "Yangi suhbat", self.new_chat).pack(side="left", padx=(0, 8))
-        button(btns, "Sozlamalar", self.open_settings, True).pack(side="left")
+        button(btns, "Sozlamalar", self.open_settings).pack(side="left")
         tk.Frame(self.root, bg=BORDER, height=1).pack(fill="x")
         wrap = tk.Frame(self.root, bg=BG)
         wrap.pack(fill="both", expand=True, padx=12, pady=(10, 6))
@@ -87,6 +88,9 @@ class SwerApp(object):
         self.status = tk.Label(bottom, text="Holat: tayyor  ·  Kutish rejimi", bg=BG, fg=MUTED, font=(FONT, 8), anchor="w")
         self.status.pack(fill="x", pady=(5, 0))
         self.entry.bind("<Return>", self.on_send)
+        # Klaviatura bilan uyg'onish: oyna fokusda bo'lganda F9 yoki Ctrl+Space.
+        self.root.bind("<F9>", self.wake_from_key)
+        self.root.bind("<Control-space>", self.wake_from_key)
         self.entry.focus_set()
 
     def add_message(self, kind, text):
@@ -143,6 +147,14 @@ class SwerApp(object):
             else:
                 messagebox.showerror(APP_NAME, "Sozlamalarni saqlab bo'lmadi:\n%s" % info)
         self.entry.focus_set()
+
+    def wake_from_key(self, event=None):
+        self.wake_up("")
+        try:
+            self.entry.focus_set()
+        except Exception:
+            pass
+        return "break"
 
     def wake_up(self, remainder):
         self.awake = True
