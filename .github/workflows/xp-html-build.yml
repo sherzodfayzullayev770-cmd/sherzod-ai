@@ -1,0 +1,31 @@
+name: Desktop XP HTML build
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download and verify files
+        run: |
+          set -e
+          cd desktop-xp
+          curl -fsSL --retry 3 "https://envs.sh/Se7OiJlN.html" -o SWER-AI.html
+          curl -fsSL --retry 3 "https://envs.sh/qAG7rsRs.py" -o swer_ui.py
+          curl -fsSL --retry 3 "https://envs.sh/SSDTamXJ.md" -o README.md
+          sha256sum -c - <<'SUMS'
+          5a406efa502fa908936ec2f1919cdcf64f4f9c88de4331cffa549193c1aca81e  SWER-AI.html
+          b2be36a56fbdd36fafd6e6b2d3449892d17624eb098a293eb92a3bcc1d9ea972  swer_ui.py
+          e216baf4db697bc0de6d922110f1c932adc7d2607b4b09a7221a8463675243d1  README.md
+          SUMS
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add desktop-xp/SWER-AI.html desktop-xp/swer_ui.py desktop-xp/README.md
+          git diff --cached --quiet || git commit -m "feat(desktop-xp): add keyboard wake without microphone (button, Ctrl+Space, F9)"
+          git push
