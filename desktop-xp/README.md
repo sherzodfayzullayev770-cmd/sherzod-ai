@@ -5,7 +5,7 @@ Bu papkada SWER-AI ning Windows XP da ishlaydigan ikki varianti bor:
 | Fayl | Nima qiladi | XP da qanchalik oson |
 |---|---|---|
 | `SWER-AI.html` | Bitta HTML fayl. Supermium brauzerida ochiladi. | **Eng oson (tavsiya etiladi)** |
-| `swer_ai.py` + `SWER-AI.bat` | Python 3.4.4 da ishlaydigan oyna (tkinter). | Python o'rnatish kerak |
+| `swer_ai.py` + `swer_ui.py` + `SWER-AI.bat` | Python 3.4.4 da ishlaydigan oyna (tkinter). | Python o'rnatish kerak |
 
 Ikkalasi ham bir xil ishlaydi: o'zbek tilida qorong'i interfeys, chat, ism so'rash,
 Gemini va Groq API kalitlarini sozlamalarda saqlash, biri ishlamasa ikkinchisiga o'tish.
@@ -70,11 +70,14 @@ Yangi papka yarating, masalan `C:\SWER-AI\`, va shu papkaga quyidagi fayllarni k
 
 ```
 C:\SWER-AI\
-├── swer_ai.py      <- asosiy dastur
+├── swer_ai.py      <- asosiy dastur (API va sozlamalar)
+├── swer_ui.py      <- oyna (tkinter interfeysi)
 ├── SWER-AI.bat     <- ishga tushirish fayli
 ├── SWER-AI.html    <- brauzer varianti (zaxira)
 └── README.md       <- shu yo'riqnoma
 ```
+
+`swer_ai.py` va `swer_ui.py` ikkalasi bitta papkada turishi shart.
 
 ### Qadam 3. Ishga tushirish
 
