@@ -20,5 +20,5 @@ On Error GoTo 0
 MsgBox "SWER-AI tayyor!" & vbCrLf & vbCrLf & _
        "Endi SWER-AI.html dagi buyruqlar Notepad, Kalkulyator, Paint, " & vbCrLf & _
        "Chrome, Supermium kabi dasturlarni ochadi." & vbCrLf & vbCrLf & _
-       "Chrome/Supermium birinchi marta \"Open SWER-AI?\" deb so'rasa, " & vbCrLf & _
-       "\"Always open...\" ni belgilab, \"OK\" ni bosing.", 64, "SWER-AI"
+       "Chrome/Supermium birinchi marta ""Open SWER-AI?"" deb so'rasa, " & vbCrLf & _
+       """Always open..."" ni belgilab, ""OK"" ni bosing.", 64, "SWER-AI"
