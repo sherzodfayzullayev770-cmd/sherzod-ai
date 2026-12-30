@@ -10,8 +10,18 @@ sealed class CommandAction {
     data class Sms(val contact: String, val message: String) : CommandAction()
     data class WhatsApp(val contact: String, val message: String) : CommandAction()
     data class Alarm(val text: String) : CommandAction()
+    data class Timer(val text: String) : CommandAction()
     object Music : CommandAction()
     object Time : CommandAction()
+    object Battery : CommandAction()
+    object VolumeUp : CommandAction()
+    object VolumeDown : CommandAction()
+    object FlashlightOn : CommandAction()
+    object FlashlightOff : CommandAction()
+    object BrightnessUp : CommandAction()
+    object BrightnessDown : CommandAction()
+    object WifiSettings : CommandAction()
+    object BluetoothSettings : CommandAction()
     object ReadScreen : CommandAction()
     object StopListening : CommandAction()
 }
@@ -460,6 +470,48 @@ object CommandRouter {
             lower.any { it == "necha" || it == "nechchi" || it == "qancha" }
         ) {
             return CommandAction.Time
+        }
+
+        // Battery
+        if (lower.any { it == "batareya" || it == "battery" || it == "zaryad" }) {
+            return CommandAction.Battery
+        }
+
+        // Volume
+        if (lower.any { it == "ovoz" || it == "volume" || it == "tovush" }) {
+            if (lower.any { it == "oshir" || it == "ko'tar" || it == "baland" || it == "up" }) {
+                return CommandAction.VolumeUp
+            }
+            if (lower.any { it == "pasaytir" || it == "pasay" || it == "past" || it == "down" }) {
+                return CommandAction.VolumeDown
+            }
+        }
+
+        // Flashlight
+        if (lower.any { it == "chiroq" || it == "fonar" || it == "flashlight" || it == "torch" }) {
+            if (lower.any { it == "yoq" || it == "yoqing" || it == "on" }) return CommandAction.FlashlightOn
+            if (lower.any { it == "o'chir" || it == "ochir" || it == "off" }) return CommandAction.FlashlightOff
+        }
+
+        // Brightness
+        if (lower.any { it == "yorug'lik" || it == "yoruglik" || it == "brightness" || it == "ekran" }) {
+            if (lower.any { it == "oshir" || it == "ko'tar" || it == "baland" }) return CommandAction.BrightnessUp
+            if (lower.any { it == "pasaytir" || it == "pasay" || it == "past" }) return CommandAction.BrightnessDown
+        }
+
+        // Wi-Fi settings
+        if (lower.any { it == "wifi" || it == "wi" || it == "wi-fi" }) {
+            return CommandAction.WifiSettings
+        }
+
+        // Bluetooth settings
+        if (lower.any { it == "bluetooth" }) {
+            return CommandAction.BluetoothSettings
+        }
+
+        // Timer
+        if (lower.any { it == "taymer" || it == "timer" }) {
+            return CommandAction.Timer(text)
         }
 
         return null
