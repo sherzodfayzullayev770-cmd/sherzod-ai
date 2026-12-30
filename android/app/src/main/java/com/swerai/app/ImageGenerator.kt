@@ -4,7 +4,12 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.net.Uri
+import java.io.File
 import android.os.Build
 import android.provider.MediaStore
 import org.json.JSONArray
@@ -185,6 +190,189 @@ object ImageGenerator {
             } catch (_: Exception) {
             }
         }
-        return null
+        // Fallback: if Veo is unavailable, build a short video from a generated image.
+        return try {
+            val (b64, _) = generate(apiKey, prompt)
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            bitmapToMp4(bitmap)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun bitmapToMp4(bitmap: Bitmap): ByteArray? {
+        val width = 720
+        val height = 480
+        val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
+        val fps = 10
+        val durationMs = 2000
+        val frameCount = fps * durationMs / 1000
+        val tempFile = File.createTempFile("swer-video", ".mp4")
+        var codec: MediaCodec? = null
+        var muxer: MediaMuxer? = null
+        var trackIndex = -1
+        var muxerStarted = false
+        try {
+            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            val chosenFormat = chooseColorFormat(codec)
+            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, chosenFormat)
+                setInteger(MediaFormat.KEY_BIT_RATE, 2_000_000)
+                setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            }
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+            muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val bufferInfo = MediaCodec.BufferInfo()
+            var inputDone = false
+            var outputDone = false
+            var inputFrames = 0
+            val frameDurationUs = 1_000_000L / fps
+            while (!outputDone) {
+                if (!inputDone) {
+                    val inIndex = codec.dequeueInputBuffer(10000)
+                    if (inIndex >= 0) {
+                        val inBuffer = codec.getInputBuffer(inIndex)
+                            ?: codec.inputBuffers[inIndex]
+                        val yuv = when (chosenFormat) {
+                            MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar ->
+                                bitmapToI420(scaled, width, height)
+                            else -> bitmapToNV12(scaled, width, height)
+                        }
+                        if (yuv.size > inBuffer.capacity()) return null
+                        inBuffer.clear()
+                        inBuffer.put(yuv)
+                        val pts = inputFrames * frameDurationUs
+                        val flags = if (inputFrames == frameCount - 1) {
+                            MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                        } else {
+                            0
+                        }
+                        codec.queueInputBuffer(inIndex, 0, yuv.size, pts, flags)
+                        inputFrames++
+                        if (inputFrames >= frameCount) inputDone = true
+                    }
+                }
+                val outIndex = codec.dequeueOutputBuffer(bufferInfo, 10000)
+                when {
+                    outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        trackIndex = muxer.addTrack(codec.outputFormat)
+                        muxer.start()
+                        muxerStarted = true
+                    }
+                    outIndex >= 0 -> {
+                        val outBuffer = codec.getOutputBuffer(outIndex)
+                            ?: codec.outputBuffers[outIndex]
+                        if (muxerStarted && bufferInfo.size > 0) {
+                            muxer.writeSampleData(trackIndex, outBuffer, bufferInfo)
+                        }
+                        codec.releaseOutputBuffer(outIndex, false)
+                        if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                            outputDone = true
+                        }
+                    }
+                }
+            }
+            return tempFile.readBytes()
+        } catch (_: Exception) {
+            return null
+        } finally {
+            try {
+                codec?.stop()
+            } catch (_: Exception) {
+            }
+            try {
+                codec?.release()
+            } catch (_: Exception) {
+            }
+            try {
+                if (muxerStarted) muxer?.stop()
+            } catch (_: Exception) {
+            }
+            try {
+                muxer?.release()
+            } catch (_: Exception) {
+            }
+            tempFile.delete()
+        }
+    }
+
+    private fun chooseColorFormat(codec: MediaCodec): Int {
+        return try {
+            val caps = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            val formats = caps.colorFormats
+            val preferred = intArrayOf(
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar,
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar,
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
+            )
+            preferred.firstOrNull { it in formats }
+                ?: formats.firstOrNull()
+                ?: MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
+        } catch (_: Exception) {
+            MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
+        }
+    }
+
+    private fun bitmapToNV12(bitmap: Bitmap, w: Int, h: Int): ByteArray {
+        val yuv = ByteArray(w * h * 3 / 2)
+        var idx = 0
+        for (j in 0 until h) {
+            for (i in 0 until w) {
+                val color = bitmap.getPixel(i, j)
+                val r = (color shr 16) and 0xFF
+                val g = (color shr 8) and 0xFF
+                val b = color and 0xFF
+                val y = ((66 * r + 129 * g + 25 * b + 128) shr 8) + 16
+                yuv[idx++] = y.coerceIn(0, 255).toByte()
+            }
+        }
+        for (j in 0 until h step 2) {
+            for (i in 0 until w step 2) {
+                val color = bitmap.getPixel(i, j)
+                val r = (color shr 16) and 0xFF
+                val g = (color shr 8) and 0xFF
+                val b = color and 0xFF
+                val u = ((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128
+                val v = ((112 * r - 94 * g - 18 * b + 128) shr 8) + 128
+                yuv[idx++] = u.coerceIn(0, 255).toByte()
+                yuv[idx++] = v.coerceIn(0, 255).toByte()
+            }
+        }
+        return yuv
+    }
+
+    private fun bitmapToI420(bitmap: Bitmap, w: Int, h: Int): ByteArray {
+        val yuv = ByteArray(w * h * 3 / 2)
+        var idx = 0
+        for (j in 0 until h) {
+            for (i in 0 until w) {
+                val color = bitmap.getPixel(i, j)
+                val r = (color shr 16) and 0xFF
+                val g = (color shr 8) and 0xFF
+                val b = color and 0xFF
+                val y = ((66 * r + 129 * g + 25 * b + 128) shr 8) + 16
+                yuv[idx++] = y.coerceIn(0, 255).toByte()
+            }
+        }
+        val uStart = idx
+        val vStart = idx + (w * h / 4)
+        var uIdx = uStart
+        var vIdx = vStart
+        for (j in 0 until h step 2) {
+            for (i in 0 until w step 2) {
+                val color = bitmap.getPixel(i, j)
+                val r = (color shr 16) and 0xFF
+                val g = (color shr 8) and 0xFF
+                val b = color and 0xFF
+                val u = ((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128
+                val v = ((112 * r - 94 * g - 18 * b + 128) shr 8) + 128
+                yuv[uIdx++] = u.coerceIn(0, 255).toByte()
+                yuv[vIdx++] = v.coerceIn(0, 255).toByte()
+            }
+        }
+        return yuv
     }
 }
