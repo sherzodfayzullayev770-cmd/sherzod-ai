@@ -173,6 +173,7 @@ class WakeWordService : Service() {
     }
 
     private var tts: TextToSpeech? = null
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
     private var ttsReady = false
     private var pendingPhoneSpeech: String? = null
 
@@ -279,6 +280,7 @@ class WakeWordService : Service() {
         }
         initPhoneTts()
         startForegroundCompat()
+        acquireWakeLock()
         pausedForMain = false
         startLoop()
     }
@@ -289,6 +291,7 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
+        releaseWakeLock()
         stopped = true
         listening = false
         stopRecorder()
@@ -330,6 +333,24 @@ class WakeWordService : Service() {
         if (stopped || speaking || listening || recordingActive) return
         mode = MODE_WAKE
         restartSoon(300)
+    }
+
+    private fun acquireWakeLock() {
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager ?: return
+            wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "SWER-AI:WakeWord")
+            wakeLock?.setReferenceCounted(false)
+            wakeLock?.acquire()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            wakeLock?.let { if (it.isHeld) it.release() }
+        } catch (_: Exception) {
+        }
+        wakeLock = null
     }
 
     // ----- Notification ----------------------------------------------------
